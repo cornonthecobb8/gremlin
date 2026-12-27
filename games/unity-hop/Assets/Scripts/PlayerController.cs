@@ -41,7 +41,8 @@ public class PlayerController : MonoBehaviour
         Vector3 step = velocity * Time.deltaTime;
         if (Physics.Raycast(transform.position, Vector3.down, out RaycastHit hit, 1.2f) && hit.collider.TryGetComponent(out MovingPlatform platform) && velocity.y <= 0)
             step += platform.Delta;
-        body.Move(step);
+        // Unlike a Rigidbody, a CharacterController does not stop this speed when the player hits a ceiling.
+        if ((body.Move(step) & CollisionFlags.Above) != 0 && velocity.y > 0) velocity.y = 0;
 
         if (transform.position.y < -12f) Die();
     }

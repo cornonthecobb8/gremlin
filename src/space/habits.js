@@ -122,10 +122,12 @@ export async function habits(x, { ticks, seed, remote, known = [] }) {
     }
     return middle(got) ?? 0;
   })();
+  // A dash keeps the player at the same height as well, so there has to be something above.
+  const covered = (p) => info.boxes.some((b) => { const top = p.y + info.height, r = info.radius * 0.8; return top > b.y - 0.25 && top < b.y + b.h && p.y < b.y && p.x + r > b.x && p.x - r < b.x + b.w && (info.flat || (p.z + r > b.z && p.z - r < b.z + b.d)); });
   const hangs = async (own, snap, before, acts) => {
     // Let go of everything at that moment. Whoever still hangs there does not do so because of a button.
     const t = (await own.run(snap, [...acts, ...hold(0, 1.2)])).ticks, c = acts.length - 1, back = Math.max(3, Math.round(tps / 12)); used += t.length;
-    if (c < 3 || !t[c] || t.slice(c - 2, c + 1).some((p) => p.on || !quiet(p))) return;
+    if (c < 3 || !t[c] || !covered(t[c]) || t.slice(c - 2, c + 1).some((p) => p.on || !quiet(p))) return;
     const free = c >= back + 3 && t.slice(c - back - 2, c).every((p) => !p.on);
     let k = c;
     while (k < t.length && !t[k].on && quiet(t[k]) && Math.abs(t[k].y - t[c].y) < 0.02) k++;
