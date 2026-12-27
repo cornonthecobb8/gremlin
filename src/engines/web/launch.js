@@ -30,9 +30,9 @@ export function scout(project, setup) {
 export const prepare = (project) => ({ project });
 export const fast = 2; // a screen that draws twice as often
 let files = 0;
-export function launcher({ project }, setup, tps = 60, fps = tps) {
+export function launcher({ project }, setup, tps = 60, fps = tps, draw = false) {
   return (port) => {
-    const file = tempFile(`setup-${process.pid}-${port}-${files++}.json`, { ...setup, project, tps, fps });
+    const file = tempFile(`setup-${process.pid}-${port}-${files++}.json`, { ...setup, project, tps, fps, ...(draw && { draw: true }) });
     const child = spawn(process.execPath, [...flags, BRIDGE, String(port), file], { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     const add = (d) => { text = (text + d).slice(-8000); };

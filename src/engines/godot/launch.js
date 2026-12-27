@@ -96,6 +96,9 @@ function makeCopy(project, copy, enginePath, log) {
   let text = fs.readFileSync(path.join(project, 'project.godot'), 'utf8').replace(/^config\/(use_custom_user_dir|custom_user_dir_name)=.*\r?\n/gm, '');
   if (!/^\[application\]/m.test(text)) text += '\n[application]\n';
   text = text.replace(/^\[application\][^\n]*\n/m, (m) => `${m}config/use_custom_user_dir=true\nconfig/custom_user_dir_name="gremlin-test/${path.basename(copy)}"\n`);
+  // A window that is drawn for pictures should never take the keyboard away from anybody.
+  text = text.replace(/^window\/size\/no_focus=.*\r?\n/gm, '');
+  text = /^\[display\]/m.test(text) ? text.replace(/^\[display\][^\n]*\n/m, (m) => `${m}\nwindow/size/no_focus=true\n`) : `${text}\n[display]\n\nwindow/size/no_focus=true\n`;
   // Many copies run at once, so each one should stay on a single thread.
   text = text.replace(/^worker_pool\/max_threads=.*\r?\n/gm, '');
   if (!/^\[threading\]/m.test(text)) text += '\n[threading]\n\n';
@@ -168,12 +171,15 @@ const ownTicks = (project) => Number(/^common\/physics_ticks_per_second=(\d+)/m.
 
 let files = 0;
 export const fast = 2; // Godot can draw this many frames for every tick, to see if the game minds
-export function launcher({ exe, copy, touched, traits, pickups, latches, counters }, setup, tps = ownTicks(copy), fps = tps) {
+// The size of the game's own window, so that everything on the screen is where the player sees it.
+const windowOf = (copy) => { const text = fs.readFileSync(path.join(copy, 'project.godot'), 'utf8'), get = (k, other) => Number(new RegExp(`^window/size/${k}=(\\d+)`, 'm').exec(text)?.[1]) || other; return [get('window_width_override', get('viewport_width', 1152)), get('window_height_override', get('viewport_height', 648))]; };
+// `draw`: really draw the game, in a window outside of the screen. Otherwise nothing is drawn, which is much faster.
+export function launcher({ exe, copy, touched, traits, pickups, latches, counters }, setup, tps = ownTicks(copy), fps = tps, draw = false) {
   return (port) => {
     const file = path.join(os.tmpdir(), 'gremlin', `setup-${process.pid}-${port}-${files++}.json`);
     throwAway(file);
-    fs.writeFileSync(file, JSON.stringify({ ...setup, ticks: tps, touched, traits, pickups, latches, counters, ...(process.env.GREMLIN_DEBUG && { debug: true }) }));
-    const child = spawn(exe, ['--headless', '--path', copy, '--fixed-fps', String(fps), '--script', BRIDGE, '--', String(port), file], { stdio: ['ignore', 'pipe', 'pipe'] });
+    fs.writeFileSync(file, JSON.stringify({ ...setup, ticks: tps, touched, traits, pickups, latches, counters, ...(draw && { draw: true }), ...(process.env.GREMLIN_DEBUG && { debug: true }) }));
+    const child = spawn(exe, [...(draw ? ['--windowed', '--resolution', windowOf(copy).join('x'), '--position', '-12000,-12000', '--disable-vsync', '--audio-driver', 'Dummy'] : ['--headless']), '--path', copy, '--fixed-fps', String(fps), '--script', BRIDGE, '--', String(port), file], { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     const add = (d) => { text = (text + d).slice(-8000); };
     child.stdout.on('data', add); child.stderr.on('data', add);

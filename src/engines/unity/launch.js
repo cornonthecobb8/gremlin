@@ -83,7 +83,7 @@ function makeCopy(project, copy, enginePath, log, scenes) {
   if (write(path.join(copy, 'GremlinSettings.txt'), settings)) { changed++; fs.writeFileSync(path.join(copy, 'ProjectSettings', 'ProjectSettings.asset'), settings); }
   // Built-in modules that the bridge needs. These come with Unity, so nothing is downloaded.
   const manifest = JSON.parse(read(path.join(project, 'Packages', 'manifest.json')));
-  for (const m of ['physics', 'physics2d', 'animation', 'tilemap', 'audio', 'particlesystem']) manifest.dependencies[`com.unity.modules.${m}`] ??= '1.0.0';
+  for (const m of ['physics', 'physics2d', 'animation', 'tilemap', 'audio', 'particlesystem', 'ui']) manifest.dependencies[`com.unity.modules.${m}`] ??= '1.0.0';
   for (const [k, v] of Object.entries(manifest.dependencies)) if (v.startsWith('file:') && !path.isAbsolute(v.slice(5))) manifest.dependencies[k] = `file:${path.resolve(project, 'Packages', v.slice(5)).replaceAll('\\', '/')}`;
   changed += write(path.join(copy, 'Packages', 'manifest.json'), JSON.stringify(manifest, null, 2));
 
@@ -152,12 +152,15 @@ export function candidates(project) {
 let files = 0;
 export const fast = 2; // how much faster a screen to compare with
 
-export function launcher({ exe, copy, assemblies, axes, pickups, latches, counters, grows }, setup, tps, fps) {
+// The size of the game's own window, but not larger than needed to see everything.
+const windowOf = (copy) => { const text = read(path.join(copy, 'ProjectSettings', 'ProjectSettings.asset')), get = (k, other) => Number(new RegExp(`^  defaultScreen${k}: (\\d+)`, 'm').exec(text)?.[1]) || other, w = get('Width', 1280), h = get('Height', 720), f = Math.min(1, 1280 / w); return [Math.round(w * f), Math.round(h * f)]; };
+// `draw`: really draw the game (into memory, there is no window), so that pictures can be taken.
+export function launcher({ exe, copy, assemblies, axes, pickups, latches, counters, grows }, setup, tps, fps, draw = false) {
   return (port) => {
     const id = `${process.pid}-${port}-${files++}`, file = path.join(os.tmpdir(), 'gremlin', `setup-${id}.json`), text = path.join(os.tmpdir(), 'gremlin', `log-${id}.txt`);
     throwAway(file, text);
-    fs.writeFileSync(file, JSON.stringify({ ...setup, fps, assemblies, axes, pickups, latches, counters, grows, debug: process.env.GREMLIN_DEBUG }));
-    const child = spawn(exe, ['-batchmode', '-nographics', '-job-worker-count', '1', '-logFile', text, '--gremlin', String(port), file], { cwd: copy, stdio: ['ignore', 'pipe', 'pipe'] });
+    fs.writeFileSync(file, JSON.stringify({ ...setup, fps, assemblies, axes, pickups, latches, counters, grows, debug: process.env.GREMLIN_DEBUG, ...(draw && { draw: windowOf(copy) }) }));
+    const child = spawn(exe, ['-batchmode', ...(draw ? ['-screen-width', String(windowOf(copy)[0]), '-screen-height', String(windowOf(copy)[1])] : ['-nographics']), '-job-worker-count', '1', '-logFile', text, '--gremlin', String(port), file], { cwd: copy, stdio: ['ignore', 'pipe', 'pipe'] });
     let said = '';
     const add = (d) => { said = (said + d).slice(-8000); };
     child.stdout.on('data', add); child.stderr.on('data', add);

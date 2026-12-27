@@ -2,6 +2,8 @@
 
 **Asked to review a game or find its bugs?** Read `docs/REVIEW.md`. Reading the code and proving what you suspect finds far more than the automatic test alone.
 
+**Changed how something looks?** Do not guess. `node src/cli.js film <game> "right 1, wait 0.5" --every 0.1 --close` makes one picture with all moments on it. Open it with your tool for reading images. Without buttons, it makes an album of the whole level.
+
 While you are building or fixing a game:
 
 1. Test: `node src/cli.js test <game> --out report/before`. `<game>` is a JavaScript adapter, an HTML page, or a `gremlin.json` for a Godot or Unity project. Add `--json` for machine-readable output. Exit code 0 means no high-severity problems, 1 means some, 2 means Gremlin could not run.

@@ -7,6 +7,10 @@ var eyes := [] # what to look at after every tick
 var watched := []
 var trouble = null
 var pokes := []
+var shots := {}      # after which ticks to take a picture
+var pictures := []   # [[tick, file, feet on the picture, head on the picture], ...]
+var due := 0
+var album := ""
 
 func _init(bridge) -> void: b = bridge
 
@@ -15,6 +19,52 @@ func begin(job: Dictionary) -> void:
 	trouble = null
 	pokes = job.get("pokes", []) if job.get("pokes") != null else []
 	eyes = job.get("watch", []) if job.get("watch") != null else []
+	shots = {}
+	pictures = []
+	due = 0
+	for t in job.get("shots", []) if job.get("shots") != null else []: shots[int(t)] = true
+	album = str(job.get("album", ""))
+	if b.setup.has("draw"): RenderingServer.render_loop_enabled = false
+
+# ---------------------------------------------------------------- pictures
+
+# Called before every tick. Only what comes shortly before a picture has to be drawn.
+func aim(tick: int) -> void:
+	if not b.setup.has("draw"): return
+	stay_away()
+	if shots.has(tick): due = tick
+	var soon := false
+	for t in shots: if t >= tick and t < tick + 60: soon = true; break
+	RenderingServer.render_loop_enabled = soon
+
+# The window is far outside the screen. A game that switches to full screen should not end up in front of somebody.
+func stay_away() -> void:
+	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	if DisplayServer.window_get_position().x > -5000: DisplayServer.window_set_position(Vector2i(-12000, -12000))
+
+func drawn() -> void: # a frame is ready
+	if due == 0: return
+	var image: Image = b.root.get_texture().get_image()
+	if image == null: return
+	image.convert(Image.FORMAT_RGB8)
+	var file := "%s/%05d.png" % [album, due]
+	image.save_png(file)
+	pictures.append([due, file, on_screen(low()), on_screen(low() + (Vector2(0, -b.size.y * b.unit) if b.is2d else Vector3(0, b.size.y * b.unit, 0)))])
+	due = 0
+
+# Where in the picture is this part of the player? Null if it is behind the camera.
+func on_screen(part):
+	var p = hero()
+	if p == null: return null
+	var v: Viewport = p.get_viewport()
+	var at: Vector2
+	if b.is2d: at = p.get_global_transform_with_canvas().origin + p.get_canvas_transform().basis_xform(part)
+	else:
+		var camera := v.get_camera_3d()
+		if camera == null or camera.is_position_behind(p.global_position + part): return null
+		at = camera.unproject_position(p.global_position + part)
+	at = v.get_screen_transform() * at
+	return [snappedf(at.x, 0.1), snappedf(at.y, 0.1)]
 
 func hero(): # the player, also after another level was loaded
 	if b.followed != null and is_instance_valid(b.followed) and b.followed.is_inside_tree() and b.loads > 0: return b.followed
@@ -29,6 +79,10 @@ func see(e: String):
 		var p = hero()
 		return show(p.global_position + low()) if p != null else null
 	if e == "@scene": return b.current_scene.scene_file_path.get_file().get_basename() if is_instance_valid(b.current_scene) else ""
+	if e == "@eye": # the camera
+		var eye = b.root.get_camera_3d()
+		return show(eye.global_position) if eye != null and not b.is2d else null
+	if e == "@pose": return pose()
 	if e == "@numbers": return numbers()
 	if e == "@hidden": return hidden()
 	if e.begins_with("@own "): return own(node(e.substr(5)))
@@ -38,6 +92,39 @@ func see(e: String):
 	if e == "@timeScale": return 0.0 if b.paused else Engine.time_scale
 	var r = find(e)
 	return "?? " + r[1] if r[1] != "" else show(r[0])
+
+# What the character looks like: where its parts are, which pictures they show, their color, and what can be seen.
+# Which way it faces does not count, so that looking left is the same as looking right.
+func pose():
+	var p = hero()
+	if p == null: return null
+	var nums := []
+	var words := []
+	var count := 0
+	for n in b.walk(p, []):
+		if not (n is CanvasItem or n is Node3D) or n is CollisionShape2D or n is CollisionShape3D or n is CollisionPolygon2D or n is CollisionPolygon3D or n is CollisionObject2D and n != p or n is CollisionObject3D and n != p: continue
+		if n is Camera2D or n is Camera3D or n is RayCast2D or n is RayCast3D or n is Light3D or n is Light2D or n is Marker2D or n is Marker3D or n is GPUParticles2D or n is GPUParticles3D or n is CPUParticles2D or n is CPUParticles3D or n is AudioStreamPlayer2D or n is AudioStreamPlayer3D or n is Decal: continue
+		count += 1
+		if count > 60: break
+		words.append("x" if n.is_visible_in_tree() else "-")
+		if n is Sprite2D or n is Sprite3D: words.append("%s %d" % [n.texture.resource_path.get_file() if n.texture else "", n.frame])
+		if n is AnimatedSprite2D or n is AnimatedSprite3D: words.append("%s %d" % [n.animation, n.frame])
+		if n is CanvasItem: var c: Color = n.modulate * n.self_modulate; nums.append_array([c.r, c.g, c.b, c.a])
+		if n is GeometryInstance3D: nums.append(n.transparency)
+		var first: bool = n == p or n.get_parent() == p
+		if n is Node2D:
+			nums.append_array([absf(n.scale.x), absf(n.scale.y)])
+			if n != p: nums.append_array([absf(n.position.x) / b.unit, n.position.y / b.unit, absf(n.rotation) if first else n.rotation])
+		if n is Node3D:
+			var s: Vector3 = n.basis.get_scale()
+			nums.append_array([s.x, s.y, s.z])
+			if n != p: nums.append_array([n.position.y / b.unit, n.rotation.x, n.rotation.z])
+			if not first: nums.append_array([n.position.x / b.unit, n.position.z / b.unit, n.rotation.y])
+		if n is Skeleton3D:
+			for i in mini(n.get_bone_count(), 60):
+				var q: Quaternion = n.get_bone_pose_rotation(i)
+				nums.append_array([q.x, q.y, q.z, q.w])
+	return { "numbers": nums.map(func(v): return snappedf(v, 0.001) if is_finite(v) else 0.0), "words": " ".join(words) }
 
 # Every number and yes/no in the game's scripts, by an expression that reads it. For things that exist more than once,
 # only those of the player.

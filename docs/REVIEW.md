@@ -7,13 +7,14 @@ This works for Godot, Unity and web games. In all commands, `<game>` is a `greml
 ## The steps
 
 1. **Look:** `node src/cli.js look <game> --out review` writes `review/look.md`: the code files, a map or a list of solid things for every level, differences that may be mistakes, and every kind of thing with its settings. Read all of it, also the long lists. Many problems are one wrong number.
-2. **Check the names** (Godot and Unity): `node src/cli.js names <game> --out review` shows which buttons, values and objects Gremlin recognized by trying things. When you have read the code, put what is wrong or missing in `gremlin.json` under `things`, `health` and so on (see `ENGINES.md`). The developer may want to keep that file.
-3. **Test:** start `node src/cli.js test <game> --out review/auto` in the background. It finds what you cannot see by reading, such as jumps that are too tight. A level of a web game takes a minute or two. In Godot and Unity it can be 5 to 25 minutes, so test one level at a time (`--level 2`, each with its own `--out`), two or three side by side, and go on reading meanwhile.
-4. **Read all the code**, every file. Do not skim. Go through the questions below for each script, and write down everything that could be wrong, also when you are not sure.
-5. **Go through every level** with the second list of questions.
-6. **Prove it:** write experiments and run `node src/cli.js try <game> experiments.mjs`. Do this for every suspicion. If an experiment does not show the problem, find out why before you drop it: the experiment may be wrong.
-7. **Read the report of step 3.** Check with an experiment what you do not trust. Its findings and yours together are the result.
-8. **Go over the code and levels once more** with fresh eyes. What did you assume without checking? Which script, object or number have you said nothing about?
+2. **Take pictures:** `node src/cli.js film <game> --out review` plays the real game and makes sheets of pictures in `review/pictures`: how each level begins, the character in every movement, every kind of thing, things right in front of the camera, and the way through the level. Open every one of them with your tool for reading images, and go through the questions about pictures below. It takes about a minute per level. No window gets in anybody's way.
+3. **Check the names** (Godot and Unity): `node src/cli.js names <game> --out review` shows which buttons, values and objects Gremlin recognized by trying things. When you have read the code, put what is wrong or missing in `gremlin.json` under `things`, `health` and so on (see `ENGINES.md`). The developer may want to keep that file.
+4. **Test:** start `node src/cli.js test <game> --out review/auto` in the background. It finds what you cannot see by reading, such as jumps that are too tight. A level of a web game takes a minute or two. In Godot and Unity it can be 5 to 25 minutes, so test one level at a time (`--level 2`, each with its own `--out`), two or three side by side, and go on reading meanwhile.
+5. **Read all the code**, every file. Do not skim. Go through the questions below for each script, and write down everything that could be wrong, also when you are not sure.
+6. **Go through every level** with the second list of questions.
+7. **Prove it:** write experiments and run `node src/cli.js try <game> experiments.mjs`. Do this for every suspicion. If an experiment does not show the problem, find out why before you drop it: the experiment may be wrong.
+8. **Read the report of step 4.** Check with an experiment what you do not trust. Its findings and yours together are the result.
+9. **Go over the code, the levels and the pictures once more** with fresh eyes. What did you assume without checking? Which script, object or number have you said nothing about?
 
 `--out` keeps the result of every experiment file. Report what you proved, and for each one: what the player notices, the cause (file and line, or object and setting), and how you proved it. List suspicions that you could not prove separately.
 
@@ -52,6 +53,20 @@ Work out how high and how far the player can jump from the numbers in the player
 - **Every checkpoint:** is it safe to wake up there? Is there a long stretch without one?
 - **Every setting that differs** from other things of its kind, or from the script's own number: is that on purpose?
 - **Every reference:** does the lever open the right door? Is something missing? Does every path in the code, such as `$Box/Title`, lead somewhere?
+
+## Questions about the pictures
+
+Say what you see before you say what is wrong: which pose, where the shadow is, what is in front of what. Then compare with the code and with the other pictures.
+
+- **The character:** does every movement have its own animation, and does it go on for as long as the movement does? Look at the last pictures of each row: is a pose frozen while the player still moves or falls? Does it return to normal after a jump, a hit, a death? Does the character face the way it runs? Do the feet touch the ground, or float above it or sink in? Does the speed of the legs fit the speed of the run, also when it is slow (a stick pushed only halfway, a slope, ice)?
+- **Everything else that moves:** do coins, enemies and flags animate, and do they go on? Does something jump back at the end of its animation?
+- **Can it be seen?** Do dangers, items and the goal stand out from the ground and from each other? Is something too dark, too bright, invisible, or the wrong size?
+- **In front of the camera:** what happens when something gets between the camera and the player, or very close to the camera? Can the player still be seen? Does it fade, vanish at once, or fill the whole screen? Can you see into the inside of things?
+- **Behind and below:** does the background end somewhere? Is there a gap between tiles, or a flickering edge where two things are in the same place?
+- **Texts and numbers:** are they inside the screen, readable on this background, not on top of each other, and right for this moment? Is a hint hidden behind something?
+- **What the code promises:** go through every line that changes how something looks (animation, color, fading, particles, a shake of the camera, a flash after a hit), and film the moment when it should happen.
+
+The album does not show everything. Film what it leaves out: being hurt, dying, opening a door, collecting the last item, the pause menu, the end of the game. An animation that looks right at 0.2 seconds can be wrong at 2 seconds, so also film long ones.
 
 ## Experiments
 
@@ -95,6 +110,7 @@ An experiment always plays from the start of the level, and takes about a second
 | `m.place(...)`, `m.set({ 'GameManager.Instance.Lives': 1 })`, `m.call('PlayerHealth.Kill()')` | the same moment with something changed on purpose. A text that begins with `=` is worked out first: `m.set({ 'scene.found': '=scene.total' })`. |
 | `await m.on('Platforms/Lift')` | the player put on top of something, where it is at that moment |
 | `await m.describe()` | all objects at that moment |
+| `await m.film('right 2', { every: 0.1, close: true })` | a sheet of pictures of what happens with these buttons. `every`: seconds between two pictures (0.25). `close`: follow the player; a number such as `5` shows more around them. `title`: what to write above it. Gives `{ file, shots }`, and the file is named in the output. Open it to look at it. |
 
 Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the game: `p`, `r`, `e`, `return`, `escape` in Unity; input actions such as `pause`, or `key:P`, a gamepad button `joy:0` or a stick `axis:0:-0.5`, in Godot; `p`, `Enter`, `Escape` in web games. A button that is named in two parts in a row stays down. Put `wait 0.1` in between, or write `jump!`, to press it again.
 
@@ -109,6 +125,8 @@ Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the g
 | Web | `level.platforms[2].x` | `lives`, `player.vy`, any expression |
 
 Coordinates are always the game's own, as in `look.md` and the test report. In Godot 2D and web games, y goes down. Distances in the test report are in meters: `L.unit` says how many of the game's units that is.
+
+To take pictures without writing a file: `node src/cli.js film <game> "right 1, right+jump 0.3, wait 1" --level 2 --every 0.1 --close`.
 
 **Good experiments**
 

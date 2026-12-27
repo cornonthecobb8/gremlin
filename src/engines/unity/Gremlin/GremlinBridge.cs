@@ -75,7 +75,8 @@ public static partial class GremlinBridge
             }
             if (parts[i].type == typeof(Loop.Update)) Add(parts, i, () => GremlinRoutines.Run(GremlinRoutines.When.Update), false);
         }
-        // Nobody is watching, so skip drawing, sound and the like.
+        // Nobody is watching, so skip drawing, sound and the like. (For pictures, only the sound.)
+        if (setup.ContainsKey("draw")) idle = new[] { "Audio", "Video", "XR", "PlayerConnection", "Analytics" };
         for (int i = 0; i < parts.Count; i++)
         {
             PlayerLoopSystem p = parts[i];
@@ -91,7 +92,7 @@ public static partial class GremlinBridge
         SceneManager.sceneLoaded += (s, m) => { if (m == LoadSceneMode.Single) { loads++; GremlinClock.levelStart = GremlinClock.time; } };
     }
 
-    static readonly string[] idle = { "Render", "Audio", "Video", "XR", "Profiler", "PlayerConnection", "Analytics", "WebRequest", "Present", "Enlighten", "Batch", "VFX", "Wind", "Cloth", "SortingGroup", "Canvases", "SendMouseEvents", "ClearLines", "ClearIntermediate", "InputEndFrame", "Screen", "TextureStreaming", "Substance", "GameCenter", "Tango", "AR", "Cursor", "Kinect", "Resolution", "Lights", "Skin", "GUI", "ParticleSystem", "MemoryFrame", "Presentation", "Batches", "LineRenderer", "TrailRenderer", "LateUpdateVideo" };
+    static string[] idle = { "Render", "Audio", "Video", "XR", "Profiler", "PlayerConnection", "Analytics", "WebRequest", "Present", "Enlighten", "Batch", "VFX", "Wind", "Cloth", "SortingGroup", "Canvases", "SendMouseEvents", "ClearLines", "ClearIntermediate", "InputEndFrame", "Screen", "TextureStreaming", "Substance", "GameCenter", "Tango", "AR", "Cursor", "Kinect", "Resolution", "Lights", "Skin", "GUI", "ParticleSystem", "MemoryFrame", "Presentation", "Batches", "LineRenderer", "TrailRenderer", "LateUpdateVideo" };
 
     static void Add(List<PlayerLoopSystem> parts, int i, PlayerLoopSystem.UpdateFunction what, bool first)
     {
@@ -329,8 +330,9 @@ public static partial class GremlinBridge
         var last = (Row)diary[diary.Count - 1];
         bool left = job.TryGetValue("stop", out object stop) && stop is true && (string)last[1] != levelPath && step > (int)last[0] + 20;
         WatchTick();
+        Shoot();
         if (step < total && !left) { PressStep(); return; }
-        Say(new Map { ["ok"] = new Map { ["diary"] = diary, ["ticks"] = step, ["steps"] = steps, ["signs"] = signs, ["errors"] = new Row(errors), ["watched"] = watched, ["trouble"] = pokeTrouble, ["described"] = job.ContainsKey("describe") ? Describe() : null, ["unit"] = unit } });
+        Say(new Map { ["ok"] = new Map { ["diary"] = diary, ["ticks"] = step, ["steps"] = steps, ["signs"] = signs, ["errors"] = new Row(errors), ["watched"] = watched, ["trouble"] = pokeTrouble, ["pictures"] = pictures, ["described"] = job.ContainsKey("describe") ? Describe() : null, ["unit"] = unit } });
         errors.Clear();
         seenLoads = -1; // start the next run from a fresh level
         job = null;

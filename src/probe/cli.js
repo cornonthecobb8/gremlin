@@ -4,6 +4,7 @@ import path from 'node:path';
 import { openLevel } from './level.js';
 import { brief } from './brief.js';
 import { tryOut } from './run.js';
+import { album } from './album.js';
 
 const CODE = { unity: /\.cs$/, godot: /\.(gd|cs|gdshader)$/, web: /\.(js|mjs|html?|css|json)$/ }, SKIP = new Set(['Library', 'Temp', 'Logs', 'obj', 'node_modules', '.git', '.godot', '.import', 'addons', 'Packages', 'TextMesh Pro', 'Plugins']);
 
@@ -36,9 +37,24 @@ export async function look(game, { level, out = 'review' }) {
   return wrong.length === names.length ? 2 : 0;
 }
 
+// Pictures: of everything, or only of what happens with these buttons.
+export async function pictures(game, buttons, { level, out, every, close }) {
+  if (level && !game.levels.includes(level)) throw new Error(`No level "${level}". Levels: ${game.levels.join(', ')}`);
+  if (buttons) {
+    const L = await openLevel(game, level ?? game.levels[0], { out });
+    try { const r = await L.start.film(buttons, { every, close }); console.log(r.file); for (const e of r.errors) console.log(`error: ${e.message} (${e.where})`); } finally { L.close(); }
+    return 0;
+  }
+  if (game.engine === 'unity' && sources(game).some((f) => /\bvoid\s+OnGUI\s*\(/.test(fs.readFileSync(f, 'utf8')))) console.log('Some scripts draw with OnGUI. That cannot be seen in the pictures.');
+  let failed = 0;
+  for (const n of level ? [level] : game.levels) { console.log(`Level ${n}`); try { await album(game, n, { out }); } catch (e) { failed++; console.error(`  Level ${n} could not be filmed: ${e.message}`); } }
+  if (failed < (level ? 1 : game.levels.length)) console.log('\nLook at every picture. docs/REVIEW.md says what to look for.');
+  return failed ? 2 : 0;
+}
+
 export async function trial(game, file, { out }) {
   if (!file) throw new Error('Which experiments? Example: gremlin try my-game/gremlin.json experiments.mjs');
-  const claims = await tryOut(game, file);
+  const claims = (await tryOut(game, file, { out: out ?? 'review' })).map(({ done, ...c }) => c);
   if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, `claims-${path.basename(file).replace(/\.\w+$/, '')}.json`), JSON.stringify(claims, null, 2)); }
   console.log(`\n${claims.filter((c) => c.proof).length} proven, ${claims.filter((c) => c.proof === false).length} not seen, ${claims.filter((c) => c.proof === null && !c.error).length} measured, ${claims.filter((c) => c.error).length} broken experiments`);
   return claims.some((c) => c.error) ? 2 : 0;

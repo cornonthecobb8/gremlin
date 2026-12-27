@@ -56,9 +56,9 @@ export function loadSetup(file, instead) {
   const shared = {}; // which numbers are the health, lives and score, as far as some level showed it
   const known = new Map(); // level -> what trying things showed
   const sourceOf = engine.sourceOf?.(project);
-  async function start(level, { fps, learned } = {}) {
+  async function start(level, { fps, learned, draw } = {}) {
     ready ??= engine.prepare(project, setup.enginePath, (s) => process.stderr.write(`${s}\n`), Object.values(scenes));
-    const link = await connect(engine.launcher(ready, { ...setup, learned, scene: scenes[level], buttons: Object.values(buttons) }, setup.ticksPerSecond, fps), { buttons });
+    const link = await connect(engine.launcher(ready, { ...setup, learned, scene: scenes[level], buttons: Object.values(buttons) }, setup.ticksPerSecond, fps, draw), { buttons });
     if (sourceOf) { const { ask } = link; link.ask = async (q) => { const a = await ask(q); if (a.errors) a.errors = a.errors.map(([message, at, ...more]) => [message, sourceOf(at), ...more]); return a; }; }
     return link;
   }
@@ -93,13 +93,14 @@ export function loadSetup(file, instead) {
     // What trying things out showed in this level, for `gremlin names`.
     learned: (level) => known.get(level), setup,
     // fps: draw this many frames per second instead of one per tick, as a faster screen would.
-    async open(level, { fps } = {}) {
+    // draw: also draw the game, so that pictures can be taken.
+    async open(level, { fps, draw } = {}) {
       if (engine.candidates && (setup.learn !== false || setup.things)) {
         // The buttons are the same everywhere, so the first level that is opened finds them, and the others wait for it.
         if (!known.has(level)) { const before = learning; known.set(level, (async () => { await before; return find(level); })()); learning ??= known.get(level); }
         await known.get(level);
       }
-      const link = await start(level, { fps, learned: await known.get(level) });
+      const link = await start(level, { fps, draw, learned: await known.get(level) });
       return calibrate(remoteDriver(link, { level, name: path.basename(scenes[level]).replace(/\.\w+$/, '') }));
     },
   };

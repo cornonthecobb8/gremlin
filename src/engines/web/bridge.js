@@ -13,7 +13,7 @@ let page, v, w, link;
 const say = (what) => link.write(`${JSON.stringify(what)}\n`);
 
 async function begin() {
-  page = await openPage(page_, { width: setup.window?.[0], height: setup.window?.[1] });
+  page = await openPage(page_, { width: setup.window?.[0], height: setup.window?.[1], draw: setup.draw });
   v = new Survey(page, setup, { tps, fps });
   await page.settled();
   page.waiting.normal = page.waiting.count; // some promises are never kept, such as "the player clicked"
@@ -418,7 +418,7 @@ async function attempt(q, to) {
 }
 async function diary(q) {
   goTo(0); page.errors.length = 0; borrowed = q.buttons ?? null; sceneNow = setup.scene;
-  const eyes = (q.watch ?? []).map(eye), watched = [], mistakes = []; let trouble = null;
+  const eyes = (q.watch ?? []).map(eye), watched = [], mistakes = [], shots = new Set(q.shots ?? []), pictures = []; let trouble = null;
   const acts = spread(q.acts), notes = [], steps = [], signs = [], levelNow = () => { const i = own === undefined ? null : names.get(v.info.index)(); return i === null || i === undefined ? setup.scene : `level ${i - first + 1}`; };
   let loads = 0, scene = setup.scene, noted = '', ended = false, repeat = false, over = 0, since = 0, wait = -1, tries = 0;
   const ways = [v.way, ['keys', 'Enter'], ['keys', 'Space'], ['keys', 'r'], ...page.document.documentElement.all().filter((e) => e.localName === 'button').map((e) => ['click', e])].filter((x) => x.length);
@@ -429,7 +429,7 @@ async function diary(q) {
     for (const [t, change] of q.pokes ?? []) if (t === i) try { poke(change); } catch (e) { trouble ??= `${e.message} (in ${JSON.stringify(change)})`; }
     if (pressing.length) { const before = status(w.feet()); v.press(pressing.shift()); sync(); early = before !== 'playing' && status(w.feet()) === 'playing'; } // the next level may open at once, before the tick
     else hold(acts[i]);
-    const ops = await step(q.signs && i - since > 40 && i - since < 47);
+    const shot = shots.has(i + 1), ops = await step(shot || q.signs && i - since > 40 && i - since < 47);
     sync();
     const s = status(w.feet()), i2 = levelNow();
     M().age++;
@@ -451,6 +451,11 @@ async function diary(q) {
     if (wait >= 0 && wait-- === 0) { wait = -1; if (to !== scene || again || repeat) { repeat = false; loads++; scene = to; since = i; M().touched = -1; own_(to); } }
     const note = [scene, loads, read.health ? value('health', null) : null, read.lives ? value('lives', null) : null, value('score', null)], text = JSON.stringify(note);
     if (text !== noted) { notes.push([i + 1, ...note]); noted = text; }
+    if (shot) { // what was drawn, and where the player is on the canvas
+      const file = `${q.album}/${String(i + 1).padStart(5, '0')}.json`, f = w.feet(), c = f && ops && camera(ops), on = (x, y) => (c ? [r2(x * c[0] + c[1]), r2(y * c[0] + c[2])] : null);
+      if (c) screen ??= c;
+      fs.writeFileSync(file, JSON.stringify(page.frame_())); pictures.push([i + 1, file, f && on(f[0], f[1]), f && on(f[0], f[1] - w.body[1])]);
+    }
     if (eyes.length) { sceneNow = scene; watched.push(eyes.map((e) => e())); }
     if (q.signs && i - since === 45) signs.push([loads, words(ops ?? [])]);
     if (q.follow && loads > 0) { const f = w.feet(); if (f && s === 'playing') steps.push([i + 1, r2(X(f[0])), r2(Y(f[1])), 0]); }
@@ -458,7 +463,7 @@ async function diary(q) {
   }
   own = home; borrowed = null;
   const seen = new Set();
-  return { diary: notes, ticks: i, steps, signs, errors: mistakes.filter(([m, at]) => !seen.has(m + at) && seen.add(m + at)), watched, trouble, described: q.describe ? describe() : null, unit: U };
+  return { diary: notes, ticks: i, steps, signs, errors: mistakes.filter(([m, at]) => !seen.has(m + at) && seen.add(m + at)), watched, trouble, pictures, described: q.describe ? describe() : null, unit: U };
 }
 let home;
 const own_ = (to) => { const n = /^level (-?\d+)$/.exec(to); if (n && home !== undefined) own = Number(n[1]) - 1 + first; }; // while it follows the game into another level

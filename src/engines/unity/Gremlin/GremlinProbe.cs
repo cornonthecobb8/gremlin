@@ -30,6 +30,7 @@ public static partial class GremlinBridge
         eyes = q.TryGetValue("watch", out object w) && w is Row list ? list.Select(x => Eye((string)x)).ToArray() : new Func<object>[0];
         watched = new Row();
         pokeTrouble = null;
+        SetupFilm(q);
         if (q.TryGetValue("buttons", out object b) && b is Row own) { SetupButtons(own); borrowed = true; } else if (borrowed) { SetupButtons(); borrowed = false; }
         pokes = q.TryGetValue("pokes", out object p) && p is Row todo ? todo.Cast<Row>().ToList() : null;
     }
@@ -39,6 +40,8 @@ public static partial class GremlinBridge
         if (text == "@feet") return () => player == null || body == null ? null : V(Feet() * unit);
         if (text == "@scene") return () => SceneManager.GetActiveScene().name;
         if (text == "@timeScale") return () => N(Time.timeScale);
+        if (text == "@eye") return () => is2d || Camera.main == null ? null : V(Camera.main.transform.position);
+        if (text == "@pose") return Pose;
         if (text == "@numbers") return Numbers;
         if (text == "@hidden") return Hidden;
         if (text.StartsWith("@at ")) return () => { GameObject g = Everything().FirstOrDefault(o => PathOf(o) == text.Substring(4)); return g == null ? null : V(g.transform.position); };
@@ -64,6 +67,30 @@ public static partial class GremlinBridge
         Vector3 from = eye.transform.position, to = (Feet() + Vector3.up * size.y * 0.6f) * unit, way = to - from;
         if (Physics.Raycast(from, way.normalized, out RaycastHit hit, way.magnitude, ~0, QueryTriggerInteraction.Ignore) && !hit.collider.transform.IsChildOf(player.transform) && Opaque(hit.collider.gameObject)) return PathOf(hit.collider.gameObject);
         return null;
+    }
+
+    // What the character looks like: where its parts are, which pictures they show, their color, and what can be seen.
+    // Which way it faces does not count, so that looking left is the same as looking right.
+    static object Pose()
+    {
+        if (player == null) return null;
+        var numbers = new Row(); var words = new List<string>();
+        void Add(params float[] all) { foreach (float f in all) numbers.Add(float.IsNaN(f) || float.IsInfinity(f) ? 0 : Math.Round(f, 3)); }
+        foreach (Animator a in player.GetComponentsInChildren<Animator>()) a.cullingMode = AnimatorCullingMode.AlwaysAnimate; // nobody is watching, but it should move
+        foreach (Transform t in player.GetComponentsInChildren<Transform>(true).Take(80))
+        {
+            if (t.GetComponent<Camera>() != null || t.GetComponent<Light>() != null || t.GetComponent<ParticleSystem>() != null) continue;
+            bool own = t == player.transform, first = own || t.parent == player.transform;
+            var r = t.GetComponent<Renderer>();
+            words.Add(!t.gameObject.activeInHierarchy ? "-" : r != null && !r.enabled ? "o" : "x");
+            if (r is SpriteRenderer s) { words.Add(s.sprite != null ? s.sprite.name : ""); Add(s.color.r, s.color.g, s.color.b, s.color.a); }
+            Vector3 size = t.localScale, at = t.localPosition / unit;
+            Quaternion q = t.localRotation;
+            Add(Mathf.Abs(size.x), Mathf.Abs(size.y), Mathf.Abs(size.z));
+            if (!own) Add(Mathf.Abs(at.x), at.y);
+            if (!first) Add(at.z, q.x, q.y, q.z, q.w);
+        }
+        return new Map { ["numbers"] = numbers, ["words"] = string.Join(" ", words) };
     }
 
     // Every number and yes/no in the game's scripts, by an expression that reads it. For classes that exist more than once,

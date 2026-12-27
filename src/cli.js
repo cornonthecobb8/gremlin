@@ -10,7 +10,7 @@ import { analyze, summarize, gearJobs } from './analyze.js';
 import { clip, html } from './report.js';
 import { dangerCells } from './nav.js';
 import { testSpace, showSpace } from './space/cli.js';
-import { look, trial } from './probe/cli.js';
+import { look, pictures, trial } from './probe/cli.js';
 import { names } from './probe/names.js';
 import { compareGames } from './space/versions.js';
 import { earlier } from './engines/since.js';
@@ -46,12 +46,17 @@ const HELP = `Gremlin: crash-test dummies for games.
   gremlin look <game> [--level 3] [--out review]
       Describe every level in words and maps, and list what looks odd, for an AI that reads the game's code (docs/REVIEW.md).
 
+  gremlin film <game> [--level 3] [--out review]
+  gremlin film <game> "right 1, right+jump 0.3, wait 1" [--level 3] [--every 0.25] [--close]
+      Take pictures of the real game, for an AI or a person to look at: of everything in every level, or of what these
+      buttons do. --close follows the player.
+
   gremlin try <game> <experiments.mjs> [--out review]
       Run experiments that prove or disprove suspicions in the real game (docs/REVIEW.md).`;
 
 const { values: v, positionals: [cmd, ...args] } = parseArgs({ allowPositionals: true, options: {
   level: { type: 'string' }, bot: { type: 'string' }, runs: { type: 'string', default: '200' }, seed: { type: 'string', default: '1' }, out: { type: 'string', default: 'report' },
-  json: { type: 'boolean' }, from: { type: 'string', default: '0' }, to: { type: 'string' }, every: { type: 'string', default: '1' }, kit: { type: 'string' }, since: { type: 'string' }, help: { type: 'boolean' } } });
+  json: { type: 'boolean' }, from: { type: 'string', default: '0' }, to: { type: 'string' }, every: { type: 'string', default: '1' }, kit: { type: 'string' }, since: { type: 'string' }, close: { type: 'boolean' }, help: { type: 'boolean' } } });
 const ROUND = /^(.+)-(careful|casual|reckless|gremlin)-(\d+)$/;
 const pct = (x) => `${Math.round(x * 100)}%`;
 const int = (name) => { const n = Number(v[name]); if (!Number.isInteger(n) || n < 0) throw new Error(`--${name} must be a whole number, got "${v[name]}"`); return n; };
@@ -142,10 +147,10 @@ try {
   else if (cmd === 'show' && !v.help) await show(...args);
   else if (cmd === 'compare' && args.length === 2 && !v.help && args.every(isReport)) compare(...args);
   else if (cmd === 'compare' && args.length === (v.since ? 1 : 2) && !v.help) process.exitCode = await compareGames(...await versions(args), { level: v.level, runs: int('runs'), seed: int('seed'), out: v.out, json: v.json });
-  else if ((cmd === 'look' || cmd === 'try' || cmd === 'names') && args[0] && !v.help) {
+  else if ((cmd === 'look' || cmd === 'try' || cmd === 'names' || cmd === 'film') && args[0] && !v.help) {
     const game = await loadGame(path.resolve(args[0]));
     if (!game.engine) throw new Error('This works for Godot, Unity and web games.');
-    process.exitCode = cmd === 'names' ? await names(game, { out: v.out === 'report' ? 'review' : v.out }) : cmd === 'look' ? await look(game, { level: v.level, out: v.out === 'report' ? 'review' : v.out }) : await trial(game, args[1], { out: v.out === 'report' ? null : v.out });
+    process.exitCode = cmd === 'film' ? await pictures(game, args[1], { level: v.level, out: v.out === 'report' ? 'review' : v.out, every: v.every === '1' ? undefined : Number(v.every), close: v.close }) : cmd === 'names' ? await names(game, { out: v.out === 'report' ? 'review' : v.out }) : cmd === 'look' ? await look(game, { level: v.level, out: v.out === 'report' ? 'review' : v.out }) : await trial(game, args[1], { out: v.out === 'report' ? null : v.out });
   }
   else { console.log(HELP); if (!v.help && cmd !== 'help') process.exitCode = 2; }
 } catch (e) { console.error(process.env.GREMLIN_DEBUG ? e.stack : `Error: ${e.message}`); process.exitCode = 2; }

@@ -5,6 +5,7 @@ import { deeper } from './deeper.js';
 import { rules } from './rules.js';
 import { layout } from './layout.js';
 import { habits } from './habits.js';
+import { looks } from './looks.js';
 import { afterRestart } from './leftover.js';
 import { fair } from './fair.js';
 import { trials } from './trials.js';
@@ -30,7 +31,7 @@ export async function testLevel(open, { ticks, seed, together, order, fast, firs
     findings.push(...plain.found); summary.moves += plain.used; Object.assign(summary, plain.summary);
     const look = await layout(x);
     findings.push(...look.found); summary.moves += look.used;
-    for (const more of [await habits(x, { ticks, seed, remote: together > 1, known: findings }), await afterRestart(x), await fair(x, { ticks, seed }), await trials(x, open, { ticks, seed, remote: together > 1, summary })]) {
+    for (const more of [await habits(x, { ticks, seed, remote: together > 1, known: findings }), await looks(x), await afterRestart(x), await fair(x, { ticks, seed }), await trials(x, open, { ticks, seed, remote: together > 1, summary })]) {
       // A place where the player is stuck for good is not also a place where only dying helps.
       const near = (f, g) => f.where && g.where && Math.hypot(f.where.x - g.where.x, f.where.z - g.where.z) < 6 && Math.abs(f.where.y - g.where.y) < 2;
       findings.push(...more.found.filter((f) => f.type !== 'dead-end' || !findings.some((g) => g.type === 'trap' && near(f, g)))); summary.moves += more.used;

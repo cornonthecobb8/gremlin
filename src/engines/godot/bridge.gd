@@ -90,6 +90,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	setup = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
 	if setup.get("ticks"): Engine.physics_ticks_per_second = int(setup.ticks)
+	if setup.has("draw"): RenderingServer.frame_post_draw.connect(probe.drawn)
 	tcp.connect_to_host("127.0.0.1", int(args[0]))
 	while tcp.get_status() == StreamPeerTCP.STATUS_CONNECTING:
 		tcp.poll()
@@ -1501,7 +1502,7 @@ func _physics_process(_delta: float) -> bool:
 		if step_i < queue[0].n and not left:
 			press_step()
 			return false
-		say({ "ok": { "diary": diary, "ticks": step_i, "steps": steps, "signs": signs_seen, "errors": log_catcher.take(), "watched": probe.watched, "complaints": log_catcher.others, "trouble": probe.trouble, "described": probe.describe() if job.has("describe") else null, "unit": unit } })
+		say({ "ok": { "diary": diary, "ticks": step_i, "steps": steps, "signs": signs_seen, "errors": log_catcher.take(), "watched": probe.watched, "complaints": log_catcher.others, "trouble": probe.trouble, "pictures": probe.pictures, "described": probe.describe() if job.has("describe") else null, "unit": unit } })
 		job = null
 		finish()
 		return false
@@ -1737,6 +1738,7 @@ func luck() -> void:
 func press_step() -> void:
 	var q: Dictionary = queue[0]
 	if not probe.pokes.is_empty(): probe.poke(step_i)
+	probe.aim(step_i + 1)
 	var buttons: Array = job.buttons if job.get("buttons") != null else setup.buttons
 	luck()
 	while q.left <= 0 and q.at < q.acts.size() - 1:

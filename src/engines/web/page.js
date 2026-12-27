@@ -5,12 +5,13 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { weave } from './weave.js';
 import { memory, runtime, RECORD } from './memory.js';
+import { inkwell } from './ink.js';
 
 const real = { Date, now: performance.now.bind(performance), setImmediate };
 const VOID = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
 const entities = (s) => s.replace(/&(#x?[\da-f]+|\w+);/gi, (m, k) => ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' })[k.toLowerCase()] ?? (k[0] === '#' ? String.fromCodePoint(k[1].toLowerCase() === 'x' ? parseInt(k.slice(2), 16) : Number(k.slice(1))) : m));
 
-export async function openPage(file, { width = 1280, height = 720, level } = {}) {
+export async function openPage(file, { width = 1280, height = 720, level, draw } = {}) {
   const dir = path.dirname(file), html = fs.readFileSync(file, 'utf8'), W = globalThis, errors = [], skip = new Set();
   const { G, latest } = runtime();
   // Everything that has to be saved with the game: time, luck, and what waits to happen.
@@ -127,6 +128,9 @@ export async function openPage(file, { width = 1280, height = 720, level } = {})
   }
   class Sound extends Element { constructor(src) { super('audio'); this.src = src ?? ''; this.volume = 1; this.currentTime = 0; this.paused = true; this.loop = false; this.muted = false; this.readyState = 4; } cloneNode() { return new Sound(this.src); } }
 
+  // Only for pictures: remember everything that is drawn.
+  const ink = draw ? inkwell({ Context2D, Canvas, Picture, Element }) : null;
+
   // ---- reading the page ----
   const scripts = [], later = [];
   const parse = (text, into, whole) => {
@@ -186,7 +190,7 @@ export async function openPage(file, { width = 1280, height = 720, level } = {})
     setTimeout: timer(false), setInterval: timer(true), clearTimeout: stop, clearInterval: stop, setImmediate: undefined, clearImmediate: undefined,
     addEventListener: (t, f, how) => listen(S.on, t, f, how), removeEventListener: (t, f) => unlisten(S.on, t, f), dispatchEvent: (e) => dispatch(W, e),
     alert() {}, confirm: () => true, prompt: () => '', open: () => null, close() {}, focus() {}, blur() {}, scrollTo() {}, scroll() {}, print() {}, getSelection: () => null,
-    AudioContext: anything, webkitAudioContext: anything, OfflineAudioContext: anything, speechSynthesis: anything, SpeechSynthesisUtterance: anything, Path2D: class { moveTo() {} lineTo() {} rect() {} arc() {} closePath() {} ellipse() {} addPath() {} roundRect() {} quadraticCurveTo() {} bezierCurveTo() {} },
+    AudioContext: anything, webkitAudioContext: anything, OfflineAudioContext: anything, speechSynthesis: anything, SpeechSynthesisUtterance: anything, Path2D: ink?.Path2D ?? class { moveTo() {} lineTo() {} rect() {} arc() {} closePath() {} ellipse() {} addPath() {} roundRect() {} quadraticCurveTo() {} bezierCurveTo() {} },
     ResizeObserver: Watcher, IntersectionObserver: Watcher, MutationObserver: Watcher, FontFace: class { load() { return Promise.resolve(this); } }, Worker: undefined, WebSocket: undefined, process: undefined, Buffer: undefined, global: undefined, require: undefined,
     fetch: (url) => { let b; try { b = fs.readFileSync(local(url?.url ?? url)); } catch { return Promise.reject(new TypeError('Failed to fetch')); } return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(JSON.parse(b)), text: () => Promise.resolve(b.toString()), arrayBuffer: () => Promise.resolve(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), blob: () => Promise.resolve(anything) }); },
     console: Object.fromEntries(['log', 'info', 'warn', 'debug', 'error', 'table', 'group', 'groupEnd', 'groupCollapsed', 'time', 'timeEnd', 'assert', 'trace', 'count', 'dir', 'clear'].map((k) => [k, NOTHING])), $G: G,
@@ -274,5 +278,7 @@ export async function openPage(file, { width = 1280, height = 720, level } = {})
     key(down, { key, code, keyCode }) { const target = S.focus?.isConnected ? S.focus : document.body; dispatch(target, new Event(down ? 'keydown' : 'keyup', { key, code, keyCode, which: keyCode, repeat: false, ctrlKey: false, shiftKey: key === 'Shift' && down, altKey: false, metaKey: false })); if (down && key.length === 1) dispatch(target, new Event('keypress', { key, code, keyCode, which: keyCode })); },
     click(e, x = 0, y = 0) { for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) dispatch(e, new Event(t, { button: 0, buttons: 1, clientX: x, clientY: y, pageX: x, pageY: y, offsetX: x, offsetY: y, x, y, pointerId: 1, pointerType: 'mouse' })); },
     record(on) { const f = film; film = on ? [] : null; return f; },
+    // The page as it is now, for a real browser.
+    frame_: () => ({ ...ink.frame(document), dir, width, height }),
   };
 }

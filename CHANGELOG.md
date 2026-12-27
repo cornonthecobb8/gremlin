@@ -12,11 +12,14 @@
 - Items that stay in the level and only remember that they were taken are understood too, and so are bells and the like that are counted.
 - `names` shows what it recognized, and `things` in `gremlin.json` corrects it.
 
+**Pictures.** `film` plays the real game and makes sheets of pictures for an AI to look at: an album of every level, or any moment. Experiments can do the same with `film(...)`. Works for Godot, Unity and web games, without a window that gets in the way.
+
 **Comparing two versions.** `compare <game> --since HEAD`, or `compare <old game> <new game>`, plays two versions of a platformer with the same buttons and says what worked before and does not now, and the other way around. For Godot, Unity and web games, and for 3D games in JavaScript.
 
 **The automatic test**
 - New checks: falling through rising lifts, stopping when turning around quickly, a clock that goes on during a pause, living on without health, errors when everything is collected.
 - Two checks learned from bugs in a real game: a counter on the screen that never moves at all, and platforms that fall faster on a faster screen once somebody stands on them.
+- Two checks of how the character looks (Godot and Unity): a running animation that stops, and a character that does not look normal again after a jump or a death.
 - Another check learned from a real game: jumping against the underside of something should end the jump, not leave the player hanging there.
 - The report uses the game's own coordinates, counts a mistake in the code once instead of once per level, and lists findings that could not be repeated.
 - Several platforms on the same path count as one when it comes to waiting.

@@ -2,10 +2,11 @@
 
 Crash-test dummies for games. Gremlin plays your game thousands of times without graphics and reports what is broken, unfair or boring, with a replay of each problem.
 
-It is made for AI coding agents, which can write a game quickly but struggle to tell whether it plays well. There are three ways to use it:
+It is made for AI coding agents, which can write a game quickly but struggle to tell whether it plays well. There are four ways to use it:
 
 - **Automatic test:** one command, and Gremlin looks for the kinds of problems it knows. People can run this too.
 - **Review by an AI:** your AI agent reads the code, Gremlin describes every level in words, and the agent proves each suspicion by playing the real game. This finds far more. See [Review a game with an AI](#review-a-game-with-an-ai).
+- **Pictures:** Gremlin takes pictures of the real game while it plays, so that an AI can also see what only eyes can judge. See [Look at the game](#look-at-the-game).
 - **After a change:** Gremlin plays the old and the new version with the same buttons and says what is different for the player. See [Did my change break something?](#did-my-change-break-something)
 
 There is no AI inside Gremlin itself, so it is free to run and needs no account.
@@ -105,12 +106,24 @@ Then it replays each jump on the way to the goal with the small timing errors pe
 - **Dying and starting over:** respawn points that kill you, checkpoints that do not work or still count in the next level, lives that never run out, deaths that cost nothing or cost two lives
 - **Rules that break:** goals that lead to the wrong level or skip one, hazards that do nothing, health over the maximum, coins that pay twice or differently, endless jumping, keys you can skip, a push that never stops, numbers on the screen that are wrong, players who go on without any health, a clock that runs on during a pause, a game that stops when you collect everything
 - **Leftovers:** a level that plays differently after starting over or after finishing the level before it, because something was not put back, or a key that is still on the screen
-- **Movement:** floors you fall through, platforms that come back but are not solid, being flung through walls, walls and ceilings that hold you up, running that is faster in one direction, characters that stop when you turn around, lifts you fall through, platforms that drift or do not carry you, places where jumping does nothing, dashes that never run out, springs that get weaker when you jump, a game that plays differently on faster screens
+- **Movement:** floors you fall through, platforms that come back but are not solid, being flung through walls, walls and ceilings that hold you up, running animations that freeze, characters that do not look normal again after a jump or a death, running that is faster in one direction, characters that stop when you turn around, lifts you fall through, platforms that drift or do not carry you, places where jumping does nothing, dashes that never run out, springs that get weaker when you jump, a game that plays differently on faster screens
 - **Unfair or tedious:** jumps that need near-perfect timing, a first level that is too hard, dangers you cannot see in time or that come without a warning, hits you cannot avoid, items that always cost health, long waits, empty stretches, side paths with no reward, checkpoints in useless places, walls that hide the player
 
 Every finding is played again from the very start of the level. If it does not happen again, it is left out.
 
 "Seems impossible" means Gremlin searched hard, several times, and never got there. It is strong evidence, not proof.
+
+## Look at the game
+
+```
+node src/cli.js film path/to/gremlin.json
+```
+
+An AI agent cannot sit in front of the screen, so this makes sheets of pictures that it can read: how each level begins, the character in every movement, every kind of thing up close, things right in front of the camera, and the way through the level. It works for Godot, Unity and web games, takes about a minute per level, and opens no window that gets in your way. To see one moment only, name the buttons: `film <game> "right 1, right+jump 0.3" --every 0.1 --close`.
+
+Godot needs a computer with a screen. Web games are drawn by Edge, Chrome or a similar browser that is already installed, hidden and with a profile of its own. In Unity, text that a script draws with `OnGUI` is not in the pictures.
+
+The first games it was tried on were the examples in this repository. The Godot level turned out to have no light at all, and in the Unity level everything was white, so that nobody could have told a coin from a spike. Thousands of automatic tests had not noticed.
 
 ## Did my change break something?
 
@@ -171,7 +184,7 @@ To judge an item, Gremlin plays the same round twice, once with the real item an
 
 ## What it cannot do
 
-- **See the game.** It works without graphics, so it knows where things are and whether they are visible, but not how they look. Animations, colors and effects need your own eyes.
+- **Judge how the game looks.** The automatic test only notices a few things, such as a running animation that stops. It can take [pictures](#look-at-the-game), but an AI or a person has to look at them.
 - **Tell you whether a game is fun.** You still need people for that.
 - **Find problems it has no check for.** "No problems found" by the automatic test means none of the kinds listed above. Let an AI review the game for the rest.
 - **Play as well as a person.** A low win rate may be the bot's fault, so check by hand.
