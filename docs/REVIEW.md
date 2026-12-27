@@ -7,12 +7,13 @@ This works for Godot, Unity and web games. In all commands, `<game>` is a `greml
 ## The steps
 
 1. **Look:** `node src/cli.js look <game> --out review` writes `review/look.md`: the code files, a map or a list of solid things for every level, differences that may be mistakes, and every kind of thing with its settings. Read all of it, also the long lists. Many problems are one wrong number.
-2. **Test:** start `node src/cli.js test <game> --out review/auto` in the background. It finds what you cannot see by reading, such as jumps that are too tight. It can take from a minute to an hour. Add `--level 2` for one level.
-3. **Read all the code**, every file. Do not skim. Go through the questions below for each script, and write down everything that could be wrong, also when you are not sure.
-4. **Go through every level** with the second list of questions.
-5. **Prove it:** write experiments and run `node src/cli.js try <game> experiments.mjs`. Do this for every suspicion. If an experiment does not show the problem, find out why before you drop it: the experiment may be wrong.
-6. **Read the report of step 2.** Check with an experiment what you do not trust. Its findings and yours together are the result.
-7. **Go over the code and levels once more** with fresh eyes. What did you assume without checking? Which script, object or number have you said nothing about?
+2. **Check the names** (Godot and Unity): `node src/cli.js names <game> --out review` shows which buttons, values and objects Gremlin recognized by trying things. When you have read the code, put what is wrong or missing in `gremlin.json` under `things`, `health` and so on (see `ENGINES.md`). The developer may want to keep that file.
+3. **Test:** start `node src/cli.js test <game> --out review/auto` in the background. It finds what you cannot see by reading, such as jumps that are too tight. It can take from a minute to an hour. Add `--level 2` for one level.
+4. **Read all the code**, every file. Do not skim. Go through the questions below for each script, and write down everything that could be wrong, also when you are not sure.
+5. **Go through every level** with the second list of questions.
+6. **Prove it:** write experiments and run `node src/cli.js try <game> experiments.mjs`. Do this for every suspicion. If an experiment does not show the problem, find out why before you drop it: the experiment may be wrong.
+7. **Read the report of step 3.** Check with an experiment what you do not trust. Its findings and yours together are the result.
+8. **Go over the code and levels once more** with fresh eyes. What did you assume without checking? Which script, object or number have you said nothing about?
 
 Report what you proved, and for each one: what the player notices, the cause (file and line, or object and setting), and how you proved it. List suspicions that you could not prove separately.
 

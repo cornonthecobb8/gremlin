@@ -22,7 +22,7 @@ export async function openLevel(game, name, { fps } = {}) {
   const d = await game.open(name, { fps }), { info } = d, tps = info.tps, keys = game.keys;
   const down = game.engine === 'web' || (game.engine === 'godot' && info.flat); // does y grow downwards in this game?
   let seen = null, map = null, unit = 1;
-  const real = (button) => (keys[button] ? list(keys[button]) : [button]);
+  const real = (button) => (button[0] === '=' ? [button.slice(1)] : keys[button] ? list(keys[button]) : [button]);
 
   // Play a whole path from the start of the level. `path`: [[buttons, ticks, fresh], ...], `pokes`: [[tick, change], ...].
   async function play(path, pokes, watch = {}, extra = {}) {
@@ -53,10 +53,13 @@ export async function openLevel(game, name, { fps } = {}) {
       // Things were put in place by hand, so this does not prove that a player can get here.
       get byHand() { return pokes.length > 0; },
       // What happens next with these buttons? Only the new part is in `ticks`; `errors` has everything.
-      async play(buttons, { watch } = {}) {
+      // With `whole`, the ticks begin at the start of the level.
+      async play(buttons, { watch, whole } = {}) {
         const more = readButtons(buttons, tps), full = [...path, ...more], r = await play(full, pokes, watch);
-        return result({ ...r, ticks: r.ticks.slice(from ?? length) }, moment(full, pokes));
+        return result({ ...r, ticks: whole ? r.ticks : r.ticks.slice(from ?? length) }, moment(full, pokes));
       },
+      // The moment after these buttons, without looking at what happens in between.
+      after(buttons) { return moment([...path, ...readButtons(buttons, tps)], pokes); },
       // Put the player's feet somewhere: coordinates of the game itself, or the name of an object with an offset.
       place(where, dx = 0, dy = 0, dz = 0) { const p = typeof where === 'string' ? spot(where) : where; return change({ place: [p[0] + dx, p[1] + dy, ...(p.length > 2 ? [p[2] + dz] : [])] }); },
       set(values) { return change({ set: values }); },

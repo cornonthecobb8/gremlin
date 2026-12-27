@@ -19,7 +19,7 @@ Put a small file called `gremlin.json` next to your project:
 node src/cli.js test path/to/gremlin.json
 ```
 
-Gremlin works out the rest by looking at names. If something is wrong or missing, it tells you what to add. These are all the settings:
+Gremlin works out the rest by trying things, see [How it finds out what is what](#how-it-finds-out-what-is-what). The report says what it found, under "What Gremlin is reading". If something there is wrong or missing, add it. What you write here always counts. These are all the settings:
 
 | Key | What it is |
 |---|---|
@@ -32,6 +32,8 @@ Gremlin works out the rest by looking at names. If something is wrong or missing
 | `health`, `score`, `lives` | Where the game keeps them |
 | `won`, `lost` | Something that is true when the level is won or lost. Without these, touching the goal or moving on to another level counts as winning. |
 | `progress` | Something that changes when new places open up |
+| `things` | What objects are, if Gremlin does not find it out by itself: `{ "sweeper.gd": "hazard", "Relic": "item" }`. A name can be that of a script, an object (with or without its number), a group or tag, or a path in the scene. It can be `goal`, `hazard`, `enemy` (can be beaten by landing on it), `item`, `key`, `checkpoint`, `spring` or `nothing`. |
+| `learn` | `false` skips trying things out first, and goes by names only. It saves 5 to 30 seconds per level. |
 | `unitsPerMeter` | How big a meter is in your game. Guessed from the size of the player. |
 | `ticksPerSecond` | Godot only, if your game does not use 60 |
 | `enginePath` | Where the engine is installed, if Gremlin cannot find it |
@@ -41,13 +43,49 @@ Gremlin works out the rest by looking at names. If something is wrong or missing
 - **Godot:** any expression. `player`, `scene`, `goal` and your autoloads are available, such as `GameState.lives` or `player.position.y < -20`.
 - **Unity:** a path to a field or property, with one comparison if you need it, such as `GameManager.Instance.lives`, `player.Health.current` or `GameManager.Instance.lives <= 0`.
 
+## How it finds out what is what
+
+Every game has its own names, so Gremlin tries things first. All of this happens in the private copy, before each level is tested. Names are only used for what this does not settle, and to choose between two that fit equally well.
+
+1. **Buttons and player.** If the buttons that sound right move the player as they should, those are the ones. Otherwise it presses every button of the project and sees what moves. What goes one way with one button and the other way with another is the player. What makes it go up is the jump button, and what stops time is the pause button.
+2. **Touching things.** It puts the player on up to three of every kind of thing that notices the player (the same script with the same settings counts as one kind), and compares every number and yes/no in your scripts with how they would have been otherwise.
+3. **Health and lives.** A number that goes down when something is touched, runs out after a while, and is full again after that is the health. What goes down by one at that moment, and stays down, are the lives.
+4. **What it is.** It takes health or starts the level again: a hazard. It goes away and a number goes up: something to collect. It goes away and something solid opens or moves: a key. Another scene opens: the goal. The player wakes up there after dying: a checkpoint. It throws the player up higher than a jump: a spring. It hurts, but is gone after landing on it: an enemy.
+
+It does not understand things that need a button press, such as a lever, or that need another thing first. For those it still looks at names and at what the script does.
+
+### Correcting it
+
+```
+node src/cli.js names path/to/gremlin.json
+```
+
+This shows which buttons, values and objects Gremlin recognized, and what it is not sure about:
+
+```
+  health      GameState.health
+  hazard      thorns  (7x in level 1, 2, 3, 5, such as "Hazards/Thorns1")
+  item        stamp  (83x in level 1, 2, 3, 4, 5, such as "Stamps/Stamp1")
+
+Not sure about these. If you know the code, say what they are:
+
+  ?  sweeper/Arm  (2x in level 4, 5, such as "Hazards/Sweeper1/Arm"): touching it does nothing that Gremlin understands
+```
+
+Put only what is wrong or missing in `gremlin.json`:
+
+```json
+{ "engine": "godot", "levels": ["res://levels/level_1.tscn"], "things": { "sweeper/Arm": "hazard" } }
+```
+
+The whole map is also saved as `review/names.json`. If you are an AI agent and have read the code, do this once for every new game: it takes a minute and makes everything after it better.
+
 ## What works
 
-- 3D and 2D platformers where the player moves with direction buttons and a jump button, and up to two more, such as a dash. Gremlin guesses those from their names (Godot) or from the keys your scripts ask for (Unity).
+- 3D and 2D platformers where the player moves with direction buttons and a jump button, and up to two more, such as a dash
 - Ladders, moving and crumbling platforms, keys and doors, checkpoints, health and lives, and enemies you jump on
 - Godot: `CharacterBody` and `RigidBody` players, tile maps, grid maps and CSG shapes
-- Hazards and checkpoints, if their name, tag or script says what they are, such as `Spikes`, `lava` or `Checkpoint`
-- Coins and other items, by their name or because their script makes them disappear when the player touches them
+- Hazards, checkpoints, springs, coins and other items, whatever they are called
 - Bells, levers and the like, if their script remembers in a yes/no value that they were touched. Up to six in a level.
 - Things the game makes while it runs, such as falling drops or the shots of a turret
 - Unity: `CharacterController`, `Rigidbody` and `Rigidbody2D` players, tile maps, and both the old and the new input system

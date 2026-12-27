@@ -136,6 +136,18 @@ export function guessKeys(project) {
   return extra.length ? { ...keys, extra } : keys;
 }
 
+// Every key the player could have to press: the usual ones, those in the Input Manager, and those that a script or an action map asks for.
+export function candidates(project) {
+  const dir = path.join(project, 'Assets'), out = ['a', 'd', 'w', 's', 'space', 'leftarrow', 'rightarrow', 'uparrow', 'downarrow'];
+  out.push(...axes(project).flatMap((a) => [...a.minus, ...a.plus]).map((k) => ({ left: 'leftarrow', right: 'rightarrow', up: 'uparrow', down: 'downarrow' })[k] ?? k.replaceAll(' ', '')).filter((k) => k && !/mouse|joystick/.test(k)));
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }) : []) {
+    if (/(^|[\\/])(Editor|Tests?|Plugins)[\\/]/.test(f)) continue;
+    if (f.endsWith('.cs')) { const text = read(path.join(dir, f)); out.push(...[...text.matchAll(/\bKeyCode\.(\w+)/g)].map((m) => m[1].toLowerCase()), ...[...text.matchAll(/\.(\w+)Key\b/g)].map((m) => m[1].toLowerCase())); }
+    if (f.endsWith('.inputactions')) out.push(...[...read(path.join(dir, f)).matchAll(/<Keyboard>\/(\w+)/g)].map((m) => m[1].toLowerCase()));
+  }
+  return [...new Set(out)].filter((k) => !/^(none|mouse|joystick|any)/.test(k));
+}
+
 let files = 0;
 export const fast = 2; // how much faster a screen to compare with
 

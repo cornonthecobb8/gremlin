@@ -5,6 +5,7 @@ import { calibrate, connect, remoteDriver } from '../space/remote.js';
 import * as godot from './godot/launch.js';
 import * as unity from './unity/launch.js';
 import * as web from './web/launch.js';
+import { learn, WrongMap } from './learn.js';
 
 const ENGINES = { godot, unity, web };
 const DIRS = { n: ['up'], ne: ['up', 'right'], e: ['right'], se: ['down', 'right'], s: ['down'], sw: ['down', 'left'], w: ['left'], nw: ['up', 'left'] };
@@ -27,7 +28,6 @@ export function buttonsFor(keys) {
   return out;
 }
 
-// A setup file, a web page, or a folder with a game in it.
 function readSetup(file) {
   if (/\.html?$/i.test(file)) return { engine: 'web', page: path.basename(file), base: path.dirname(file) };
   if (!fs.statSync(file).isDirectory()) return { ...JSON.parse(fs.readFileSync(file, 'utf8')), base: path.dirname(file) };
@@ -45,18 +45,47 @@ export function loadSetup(file) {
   // A web page says less about itself than a project does, so it has to be tried first.
   const seen = engine.scout?.(project, setup);
   const keys = { ...(seen ? seen.keys : engine.guessKeys(project)), ...setup.keys };
-  if (!keys.left || !keys.right) throw new Error('Gremlin does not know which buttons move the player. Add "keys" to the setup file, such as { "left": "move_left", "right": "move_right", "jump": "jump" }.');
+  if ((!keys.left || !keys.right) && !engine.candidates) throw new Error('Gremlin does not know which buttons move the player. Add "keys" to the setup file, such as { "left": "move_left", "right": "move_right", "jump": "jump" }.');
   const scenes = seen ? Object.fromEntries(seen.scenes.map((s, i) => [String(i + 1), s])) : Array.isArray(setup.levels) ? Object.fromEntries(setup.levels.map((s, i) => [String(i + 1), s])) : setup.levels ?? { 1: engine.mainLevel(project) };
-  const buttons = buttonsFor(keys);
-  let ready;
+  let ready, buttons = buttonsFor(keys), learning = null;
+  const shared = {}; // which numbers are the health, lives and score, as far as some level showed it
+  const known = new Map(); // level -> what trying things showed
   const sourceOf = engine.sourceOf?.(project);
+  async function start(level, { fps, learned } = {}) {
+    ready ??= engine.prepare(project, setup.enginePath, (s) => process.stderr.write(`${s}\n`), Object.values(scenes));
+    const link = await connect(engine.launcher(ready, { ...setup, learned, scene: scenes[level], buttons: Object.values(buttons) }, setup.ticksPerSecond, fps), { buttons });
+    if (sourceOf) { const { ask } = link; link.ask = async (q) => { const a = await ask(q); if (a.errors) a.errors = a.errors.map(([message, at, ...more]) => [message, sourceOf(at), ...more]); return a; }; }
+    return link;
+  }
+  // Names differ from game to game, so find out what things are by trying them. What the setup file says always counts.
+  async function find(level) {
+    let learned = {};
+    for (let round = 0; round < 3; round++) {
+      const link = await start(level, { learned });
+      let got;
+      try { got = await learn(link, { engine: setup.engine, level, keys, candidates: engine.candidates(project), fixed: setup.keys, known: shared, things: setup.things, trying: setup.learn !== false }); }
+      catch (e) { if (e instanceof WrongMap) throw e; process.stderr.write(`Gremlin could not try out what is what in level ${level} (${e.message.split('\n')[0]}), so it goes by names there.\n`); return learned; }
+      finally { link.close(); }
+      for (const k of Object.keys(keys)) delete keys[k];
+      Object.assign(keys, got.keys); buttons = buttonsFor(keys);
+      learned = { ...learned, ...got };
+      for (const k of ['health', 'lives', 'score']) shared[k] ??= got[k];
+      if (!got.player) break; // otherwise it was somebody else, so look again
+    }
+    return learned;
+  }
   return {
     engine: setup.engine, project, name: setup.name ?? path.basename(project), space: '3d', levels: Object.keys(scenes), scenes, keys, fast: engine.fast,
+    // What trying things out showed in this level, for `gremlin names`.
+    learned: (level) => known.get(level), setup,
     // fps: draw this many frames per second instead of one per tick, as a faster screen would.
     async open(level, { fps } = {}) {
-      ready ??= engine.prepare(project, setup.enginePath, (s) => process.stderr.write(`${s}\n`), Object.values(scenes));
-      const link = await connect(engine.launcher(ready, { ...setup, scene: scenes[level], buttons: Object.values(buttons) }, setup.ticksPerSecond, fps), { buttons });
-      if (sourceOf) { const { ask } = link; link.ask = async (q) => { const a = await ask(q); if (a.errors) a.errors = a.errors.map(([message, at]) => [message, sourceOf(at)]); return a; }; }
+      if (engine.candidates && (setup.learn !== false || setup.things)) {
+        // The buttons are the same everywhere, so the first level that is opened finds them, and the others wait for it.
+        if (!known.has(level)) { const before = learning; known.set(level, (async () => { await before; return find(level); })()); learning ??= known.get(level); }
+        await known.get(level);
+      }
+      const link = await start(level, { fps, learned: await known.get(level) });
       return calibrate(remoteDriver(link, { level, name: path.basename(scenes[level]).replace(/\.\w+$/, '') }));
     },
   };

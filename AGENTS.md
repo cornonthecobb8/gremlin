@@ -16,7 +16,7 @@ Win rates are for bots, not people. Use them to compare before and after, not as
 
 To connect a game:
 
-- **Godot or Unity:** write a small `gremlin.json` and read `docs/ENGINES.md`. The project itself is not changed. After the first test, check the lines under "What Gremlin is reading". If the player, goal, health or score is wrong or `none found`, add it to `gremlin.json`, because Gremlin cannot check what it cannot see.
+- **Godot or Unity:** write a small `gremlin.json` and read `docs/ENGINES.md`. The project itself is not changed. Then run `node src/cli.js names <game>`: Gremlin shows what it recognized by trying things. You know the code, so add what is wrong or missing to `gremlin.json` (`things`, `health`, `score`...), because Gremlin cannot check what it cannot see.
 - **A web page with a canvas:** run `node src/cli.js test my-game/index.html`. It needs no setup unless the lines under "What Gremlin is reading" are wrong. See "Web pages" in `docs/ENGINES.md`.
 - **Other JavaScript games:** write an adapter and read `docs/ADAPTER.md`.
 - **Another engine:** see the end of `docs/ENGINES.md`.

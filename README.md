@@ -41,7 +41,7 @@ For a Godot or Unity game, put a small file called `gremlin.json` next to the pr
 node src/cli.js test path/to/gremlin.json
 ```
 
-Gremlin never changes your game. It finds the player, the buttons, the goal, health and score by their names. See [docs/ENGINES.md](docs/ENGINES.md) if it guesses wrong. Five levels of a web game take about a minute. In Godot and Unity, five small levels take about 10 to 20 minutes, and big ones up to an hour or more. The report is updated after every level.
+Gremlin never changes your game, and it does not matter what you call things. It presses every button to see what moves, touches every kind of object to see whether it hurts, disappears or opens the next level, and watches every number in your scripts to find out which one is the health. To see what it found and correct it, run `node src/cli.js names path/to/gremlin.json` (see [docs/ENGINES.md](docs/ENGINES.md#correcting-it)). Five levels of a web game take about a minute. In Godot and Unity, five small levels take about 10 to 20 minutes, and big ones up to an hour or more. The report is updated after every level.
 
 To play the example games yourself, run `npm run play`, then open `play.html` in `games/dungeon`, `games/roguelike` or `games/sky`.
 
@@ -81,6 +81,7 @@ await claim('Restarting from the pause menu leaves the game frozen', async (note
 | `test <game>` | Plays the game and reports problems. Options: `--level`, `--bot`, `--runs`, `--seed`, `--out`, `--json` |
 | `show <game> <round>` | Prints a round as text, tick by tick. For platformers: `show <game> <report.json> <problem number>`. Options: `--from`, `--to`, `--every`, `--seed`, `--kit` |
 | `compare <before.json> <after.json>` | Shows what a change fixed or broke |
+| `names <game>` | Shows which buttons, values and objects Gremlin recognized, and drafts a map you or your AI can correct |
 | `look <game>` | Describes every level in words and maps. Options: `--level`, `--out` |
 | `try <game> <experiments.mjs>` | Runs experiments that prove or disprove a suspicion |
 

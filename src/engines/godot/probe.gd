@@ -29,9 +29,41 @@ func see(e: String):
 		var p = hero()
 		return show(p.global_position + low()) if p != null else null
 	if e == "@scene": return b.current_scene.scene_file_path.get_file().get_basename() if is_instance_valid(b.current_scene) else ""
+	if e == "@numbers": return numbers()
 	if e == "@timeScale": return 0.0 if b.paused else Engine.time_scale
 	var r = find(e)
 	return "?? " + r[1] if r[1] != "" else show(r[0])
+
+# Every number and yes/no in the game's scripts, by an expression that reads it. For things that exist more than once,
+# only those of the player.
+func numbers() -> Dictionary:
+	var out := {}
+	var p = hero()
+	var here = b.current_scene
+	if not is_instance_valid(here): return out
+	var many := {}
+	var all: Array = b.walk(here, [])
+	for n in all: if n.get_script(): many[n.get_script()] = many.get(n.get_script(), 0) + 1
+	for a in b.autoloads(): all.append_array(b.walk(a, []))
+	for n in all:
+		var s = n.get_script()
+		if s == null or s.resource_path.contains("gremlin_"): continue
+		var from := ""
+		if n == p: from = "player"
+		elif p != null and p.is_ancestor_of(n): from = "player.get_node(\"%s\")" % p.get_path_to(n)
+		elif n == here: from = "scene"
+		elif here.is_ancestor_of(n):
+			if many[s] > 1: continue
+			from = "scene.get_node(\"%s\")" % here.get_path_to(n)
+		else:
+			var top: Node = n
+			while top.get_parent() != b.root: top = top.get_parent()
+			from = str(top.name) if top == n else "%s.get_node(\"%s\")" % [top.name, top.get_path_to(n)]
+		for q in n.get_property_list(): if q.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var v = n.get(q.name)
+			if v is int or v is bool: out["%s.%s" % [from, q.name]] = v
+			elif v is float: out["%s.%s" % [from, q.name]] = num(v)
+	return out
 
 func low(): # from the player's origin to the feet
 	return Vector2(b.foot.x, -b.foot.y) * b.unit if b.is2d else b.foot * b.unit
@@ -130,7 +162,7 @@ func show(v, deep := 0):
 		return out
 	return str(v)
 
-func numbers(bits: int, kind: String) -> String: # collision layers, with their names if they have any
+func layers(bits: int, kind: String) -> String: # collision layers, with their names if they have any
 	var out := []
 	for i in 32: if bits & (1 << i):
 		var name = ProjectSettings.get_setting("layer_names/%s_physics/layer_%d" % ["2d" if b.is2d else "3d", i + 1], "")
@@ -219,7 +251,7 @@ func describe() -> Array:
 		if n.process_mode == Node.PROCESS_MODE_DISABLED: o.more = "processing is off"
 		if n is CollisionObject2D or n is CollisionObject3D:
 			o.body = n.get_class()
-			o.layer = "%s, %s" % [numbers(n.collision_layer, "on"), numbers(n.collision_mask, "sees")]
+			o.layer = "%s, %s" % [layers(n.collision_layer, "on"), layers(n.collision_mask, "sees")]
 			if (n is Area2D or n is Area3D) and not n.monitoring: o.body += ", monitoring OFF"
 			if (n is RigidBody2D or n is RigidBody3D): o.body += ", gravity %s%s" % [num(n.gravity_scale), ", frozen" if n.freeze else ""]
 			if "constant_linear_velocity" in n and n.constant_linear_velocity.length() > 0: o.body += ", moves things at %s" % [show(n.constant_linear_velocity)]
@@ -250,11 +282,11 @@ func describe() -> Array:
 		if n is AnimationPlayer: o.animator = ", ".join(Array(n.get_animation_list()).map(func(a): return "%s %s s%s" % [a, num(n.get_animation(a).length), " loops" if n.get_animation(a).loop_mode else ""])) + (" (autoplay %s)" % n.autoplay if n.autoplay != "" else "")
 		if (n is AudioStreamPlayer or n is AudioStreamPlayer2D or n is AudioStreamPlayer3D): o.more = "sound %s" % (n.stream.resource_path.get_file() if n.stream else "none")
 		if n is GPUParticles2D or n is GPUParticles3D or n is CPUParticles2D or n is CPUParticles3D: o.more = "particles %s" % ("on" if n.emitting else "off")
-		if n is RayCast2D or n is RayCast3D: o.more = "ray to %s, %s%s" % [show(n.target_position), numbers(n.collision_mask, "sees"), "" if n.enabled else ", OFF"]
+		if n is RayCast2D or n is RayCast3D: o.more = "ray to %s, %s%s" % [show(n.target_position), layers(n.collision_mask, "sees"), "" if n.enabled else ", OFF"]
 		var wires := []
 		for s in n.get_signal_list(): for c in n.get_signal_connection_list(s.name):
 			var to = c.callable.get_object()
-			if to == null or to == b or not to is Node or (to.get_script() == null and not c.callable.is_custom()): continue
+			if to == null or to == b or "::" in str(c.callable.get_method()) or not to is Node or (to.get_script() == null and not c.callable.is_custom()): continue
 			wires.append("%s -> %s.%s" % [s.name, "itself" if to == n else str(b.current_scene.get_path_to(to)) if b.current_scene.is_ancestor_of(to) else str(to.name), c.callable.get_method()])
 		if wires.size(): o.signals = wires
 		var s = n.get_script()

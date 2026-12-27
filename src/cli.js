@@ -10,6 +10,7 @@ import { clip, html } from './report.js';
 import { dangerCells } from './nav.js';
 import { testSpace, showSpace } from './space/cli.js';
 import { look, trial } from './probe/cli.js';
+import { names } from './probe/names.js';
 
 const HELP = `Gremlin: crash-test dummies for games.
 
@@ -28,6 +29,10 @@ const HELP = `Gremlin: crash-test dummies for games.
 
   gremlin compare <before/report.json> <after/report.json>
       What changed between two tests.
+
+  gremlin names <game> [--out review]
+      Show which buttons, objects and values Gremlin recognized by trying things, and what it is not sure about,
+      so you can correct it in gremlin.json. For Godot and Unity games.
 
   gremlin look <game> [--level 3] [--out review]
       Describe every level in words and maps, and list what looks odd, for an AI that reads the game's code (docs/REVIEW.md).
@@ -114,10 +119,10 @@ try {
   if (cmd === 'test' && !v.help) await test(args[0]);
   else if (cmd === 'show' && !v.help) await show(...args);
   else if (cmd === 'compare' && args.length === 2 && !v.help) compare(...args);
-  else if ((cmd === 'look' || cmd === 'try') && args[0] && !v.help) {
+  else if ((cmd === 'look' || cmd === 'try' || cmd === 'names') && args[0] && !v.help) {
     const game = await loadGame(path.resolve(args[0]));
     if (!game.engine) throw new Error('This works for Godot, Unity and web games.');
-    process.exitCode = cmd === 'look' ? await look(game, { level: v.level, out: v.out === 'report' ? 'review' : v.out }) : await trial(game, args[1], { out: v.out === 'report' ? null : v.out });
+    process.exitCode = cmd === 'names' ? await names(game, { out: v.out === 'report' ? 'review' : v.out }) : cmd === 'look' ? await look(game, { level: v.level, out: v.out === 'report' ? 'review' : v.out }) : await trial(game, args[1], { out: v.out === 'report' ? null : v.out });
   }
   else { console.log(HELP); if (!v.help && cmd !== 'help') process.exitCode = 2; }
 } catch (e) { console.error(`Error: ${e.message}`); process.exitCode = 2; }

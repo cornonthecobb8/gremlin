@@ -77,7 +77,9 @@ class Catcher extends Logger:
 func _initialize() -> void:
 	log_catcher = Catcher.new()
 	OS.add_logger(log_catcher)
-	probe = load(str(get_script().resource_path).get_base_dir().path_join("probe.gd")).new(self)
+	var kit = load(str(get_script().resource_path).get_base_dir().path_join("probe.gd"))
+	if kit == null or not kit.can_instantiate(): print("GREMLIN BUG: probe.gd has a mistake in it"); quit(1); return
+	probe = kit.new(self)
 	tree_changed.connect(func(): things_old = true; shapes_old = true)
 	var args := OS.get_cmdline_user_args()
 	setup = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
@@ -152,8 +154,15 @@ func find_player(all: Array) -> Node:
 		var n := (current_scene if current_scene else scene).get_node_or_null(NodePath(setup.player))
 		if n == null: n = get_first_node_in_group(setup.player)
 		return n
+	# What Gremlin found out by pressing buttons (learn.js).
+	var known: Dictionary = setup.get("learned", {})
+	if known.get("player"):
+		var here: Node = current_scene if current_scene else scene
+		var n := here.get_node_or_null(NodePath(known.player))
+		if n != null: return n
+		for q in all: if q.get_script() != null and q.get_script().resource_path.get_file().get_basename() == known.get("playerScript", "?"): return q
 	var best: Node = null
-	var top := 0
+	var top := -1
 	for n in all:
 		if not (n is CharacterBody3D or n is CharacterBody2D or n is RigidBody3D or n is RigidBody2D): continue
 		var v := 0
@@ -161,8 +170,13 @@ func find_player(all: Array) -> Node:
 		if "player" in n.name.to_lower(): v += 4
 		if n.get_script() and "Input" in n.get_script().source_code: v += 4
 		for c in n.find_children("*", "", true, false): if c is Camera2D or c is Camera3D: v += 2
+		if v == 0 and n.get_script() == null: continue
 		if v > top: best = n; top = v
 	return best
+
+# What touching it did, if that was tried: "goal", "key", "score", "latch", "enemy", "checkpoint", "spring", "hazard" or "none".
+func role(n: Node) -> String:
+	return setup.get("learned", {}).get("roles", {}).get(str(scene.get_path_to(n)) if scene.is_ancestor_of(n) else "", "")
 
 func named(n: Node, words: Array) -> bool:
 	var names := [n.name.to_lower()]
@@ -258,6 +272,11 @@ func survey() -> String:
 	var list := []
 	for n in all:
 		if n == player or player.is_ancestor_of(n) or not (n is Area2D or n is Area3D): continue
+		var tried := role(n)
+		if tried != "":
+			if tried == "goal" and goal == null: goal = n
+			elif tried in ["key", "score"]: list.append([n, tried])
+			continue
 		# One script is often shared by every kind of trigger, so the node's own name comes first.
 		if goal == null and named(n, ["goal", "finish", "exit", "flag", "portal", "levelend", "level_end"]) and not named(n, ["check"]): goal = n
 		elif named(n, ["check", "spike", "lava", "hazard", "trap", "saw", "enemy", "sensor", "trigger", "kill", "death", "hurt", "hit", "ladder", "water", "bounce", "spring"]): continue
@@ -273,11 +292,14 @@ func survey() -> String:
 	for n in all:
 		if n == player or n == goal or player.is_ancestor_of(n) or list.any(func(t): return t[0] == n) or latched.has(n): continue
 		if not (n is Area2D or n is Area3D or n is CharacterBody2D or n is CharacterBody3D or n is RigidBody2D or n is RigidBody3D) or n.get_script() == null: continue
-		if named(n, ["enemy", "enemies", "guard", "slime", "goblin", "monster", "ghost", "zombie", "skeleton", "boss"]) or ["die", "_die", "take_damage", "hurt", "kill", "defeat", "stomp", "stomped"].any(func(m): return n.has_method(m)):
+		if role(n) not in ["", "hazard", "enemy"]: continue
+		if role(n) == "enemy" or named(n, ["enemy", "enemies", "guard", "slime", "goblin", "monster", "ghost", "zombie", "skeleton", "boss"]) or ["die", "_die", "take_damage", "hurt", "kill", "defeat", "stomp", "stomped"].any(func(m): return n.has_method(m)):
 			things.append({ "id": things.size() + 1, "path": str(scene.get_path_to(n)), "use": "enemy", "kind": "enemy" })
 	for n in all:
 		if n == player or n == goal or player.is_ancestor_of(n) or not (n is Area2D or n is Area3D): continue
 		var use := "checkpoint" if named(n, ["check", "savepoint", "save_point"]) else "spring" if named(n, SPRINGS) else "hazard" if named(n, HAZARDS) and not named(n, ["sensor", "trigger", "detect"]) else ""
+		var tried := role(n)
+		if tried != "": use = "hazard" if tried == "enemy" else tried if tried in ["checkpoint", "spring", "hazard"] else ""
 		if use == "": continue
 		for c in n.get_children():
 			if not (c is CollisionShape2D or c is CollisionShape3D) or c.disabled and use != "hazard": continue
@@ -415,6 +437,14 @@ func make_expr(k: String) -> String: # returns what is wrong with the setting, i
 			var v = e.execute(vals, null, false)
 			if e.has_execute_failed() or not (v is int or v is float): return "The setting \"%s\": %s does not give a number. It can use player, scene, goal and the autoloads%s." % [k, setup[k], "".join(autoloads().map(func(a): return " " + str(a.name)))]
 		return ""
+	if setup.get("learned", {}).get(k):
+		var e := Expression.new()
+		var names := ["player", "scene", "goal"]
+		var vals := [player, scene, goal]
+		for a in autoloads(): names.append(str(a.name)); vals.append(a)
+		if e.parse(setup.learned[k], names) == OK:
+			var v = e.execute(vals, null, false)
+			if not e.has_execute_failed() and (v is int or v is float): exprs[k] = [e, vals]; return ""
 	if not GUESS.has(k): return ""
 	# The player's own parts, such as a health component, come before the rest of the game.
 	var parts := [player] + player.find_children("*", "", true, false) + autoloads() + [scene]
@@ -1382,7 +1412,7 @@ func _physics_process(_delta: float) -> bool:
 		for b in boxes: low = minf(low, b.y)
 		var errors: Array = log_catcher.take()
 		say({ "info": { "tps": Engine.physics_ticks_per_second, "flat": is2d, "round": is_round, "radius": minf(size.x, size.z if not is2d else size.x) / 2, "height": size.y, "bottom": low - 12, "goal": g, "boxes": boxes, "things": list, "marks": marks, "maxHealth": most_health,
-			"start": look(), "level": level_path, "player": str(scene.get_path_to(player)), "sees": exprs.keys().map(func(k): return "%s: %s" % [k, "%s.%s" % [exprs[k][0].name, exprs[k][1]] if not exprs[k][0] is Expression else setup[k]]) }, "errors": errors })
+			"start": look(), "level": level_path, "player": str(scene.get_path_to(player)), "sees": exprs.keys().map(func(k): return "%s: %s" % [k, "%s.%s" % [exprs[k][0].name, exprs[k][1]] if not exprs[k][0] is Expression else (setup[k] if setup.get(k) else setup.learned[k])]) }, "errors": errors })
 		phase = "idle"
 	while phase == "idle":
 		if job == null:

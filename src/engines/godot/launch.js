@@ -155,6 +155,14 @@ const input = (project) => { // the button names the project defines
   return [...part.matchAll(/^"?([\w.\- ]+)"?=\{/gm)].map((m) => m[1]);
 };
 
+// Every button the player could have: the project's own, those that every Godot project has, and keys that a script asks for.
+export function candidates(project) {
+  const text = [], look = (at) => { for (const f of fs.readdirSync(at, { withFileTypes: true })) { if (f.isDirectory()) { if (!SKIP.has(f.name)) look(path.join(at, f.name)); } else if (/\.(gd|cs)$/.test(f.name)) text.push(fs.readFileSync(path.join(at, f.name), 'utf8')); } };
+  look(project);
+  const all = text.join('\n');
+  return [...new Set([...input(project).filter((n) => !/^ui_/.test(n) || all.includes(n)), ...['ui_left', 'ui_right', 'ui_up', 'ui_down', 'ui_accept'].filter((n) => all.includes(n)), ...[...all.matchAll(/\bKEY_([A-Z0-9]+)\b/g)].map((m) => `key:${m[1][0]}${m[1].slice(1).toLowerCase()}`)])];
+}
+
 let files = 0;
 export const fast = 2; // Godot can draw this many frames for every tick, to see if the game minds
 export function launcher({ exe, copy, touched, traits, pickups, latches, counters }, setup, tps = 60, fps = tps) {

@@ -463,8 +463,14 @@ public static partial class GremlinBridge
     {
         if (setup.TryGetValue("player", out object given) && given != null)
             return all.FirstOrDefault(g => PathOf(g) == (string)given || g.name == (string)given) ?? all.FirstOrDefault(g => !g.CompareTag("Untagged") && g.tag == (string)given);
+        // What Gremlin found out by pressing buttons (learn.js).
+        if (Learned("player") is string known)
+        {
+            GameObject same = all.FirstOrDefault(g => PathOf(g) == known) ?? all.FirstOrDefault(g => Learned("playerScript") is string s && g.GetComponents<MonoBehaviour>().Any(m => m != null && m.GetType().Name == s));
+            if (same != null) return same;
+        }
         GameObject best = null;
-        int top = 0;
+        int top = -1;
         foreach (GameObject g in all)
         {
             if (!g.activeInHierarchy || !(g.GetComponent<CharacterController>() || g.GetComponent<Rigidbody>() || g.GetComponent<Rigidbody2D>())) continue;
@@ -473,10 +479,14 @@ public static partial class GremlinBridge
             if (Named(g, "player")) v += 4;
             if (g.GetComponent<CharacterController>()) v += 2;
             if (g.GetComponentInChildren<Camera>()) v += 2;
+            if (v == 0 && !g.GetComponents<MonoBehaviour>().Any(m => m != null && Ours(m.GetType()))) continue;
             if (v > top) { top = v; best = g; }
         }
         return best;
     }
+    static object Learned(string k) => setup.TryGetValue("learned", out object l) && l is Map m && m.TryGetValue(k, out object v) ? v : null;
+    // What touching it did, if that was tried: "goal", "key", "score", "latch", "enemy", "checkpoint", "spring", "hazard" or "none".
+    static string Role(GameObject g) => Learned("roles") is Map m && m.TryGetValue(PathOf(g), out object r) ? (string)r : null;
     static string PathOf(GameObject g) => g.transform.parent ? PathOf(g.transform.parent.gameObject) + "/" + g.name : g.name;
 
     static Vector3 Pos(Vector3 p) => is2d ? new Vector3(p.x, p.y, 0) / unit : p / unit;
@@ -558,6 +568,8 @@ public static partial class GremlinBridge
         {
             if (g == player || g.transform.IsChildOf(player.transform) || !HasTrigger(g)) continue;
             bool given = setup.TryGetValue("goal", out object where) && where != null;
+            string tried = Role(g);
+            if (tried != null && !given) { if (tried == "goal" && goal == null) { goal = g; goalId = GremlinState.IdOf(g); } else if (tried == "key" || tried == "score") things.Add(NewThing(g, tried)); continue; }
             if (goal == null && (given ? PathOf(g) == (string)where || g.name == (string)where : IsGoal(g))) { goal = g; goalId = GremlinState.IdOf(g); }
             else if (OwnName(g, "check", "spike", "lava", "hazard", "trap", "saw", "enemy", "sensor", "trigger", "kill", "death", "hurt", "hit", "ladder", "water", "bounce", "spring", "wind", "goal", "exit", "finish", "door", "zone")) continue;
             else if (OwnName(g, "key")) things.Add(NewThing(g, "key"));
@@ -571,12 +583,13 @@ public static partial class GremlinBridge
         }
         // Beating enemies often opens something, so keep track of them too.
         foreach (GameObject g in GremlinState.objs)
-            if (g != null && g != player && g != goal && !g.transform.IsChildOf(player.transform) && things.All(t => t.now != g) && IsEnemy(g)) things.Add(NewThing(g, "enemy"));
+            if (g != null && g != player && g != goal && !g.transform.IsChildOf(player.transform) && things.All(t => t.now != g) && (Role(g) is string r ? r == "enemy" || r == "hazard" && IsEnemy(g) : IsEnemy(g))) things.Add(NewThing(g, "enemy"));
         for (int i = 0; i < all.Count; i++)
         {
             GameObject g = all[i];
             if (g == null || g == player || g == goal || g.transform.IsChildOf(player.transform) || things.Any(t => t.now == g && t.use != "enemy")) continue;
             string use = Named(g, "check", "savepoint", "save_point") ? "checkpoint" : Named(g, springs) ? "spring" : Named(g, hazards) && !Named(g, "sensor", "detect") ? "hazard" : null;
+            if (Role(g) is string tried) use = tried == "enemy" ? "hazard" : tried == "checkpoint" || tried == "spring" || tried == "hazard" ? tried : null;
             int k = use == null ? -1 : Array.FindIndex(GremlinState.comps[i], c => (On(c) || use == "hazard") && (c is Collider a && a.isTrigger || c is Collider2D b && b.isTrigger));
             if (k < 0) continue;
             Bounds at2 = RectOf(GremlinState.comps[i][k]);
@@ -792,6 +805,7 @@ public static partial class GremlinBridge
                 if ((k == "health" || k == "score" || k == "lives") && !(now is IConvertible)) throw new WrongSetting($"The setting \"{k}\": {given} does not give a number. Write the class and field, such as GameManager.Instance.lives.");
                 continue;
             }
+            if (Learned(k) is string found) { watchers[k] = Watcher.Parse(found); try { if (watchers[k].Value() is IConvertible) continue; } catch { } watchers.Remove(k); }
             if (!guess.TryGetValue(k, out string[] words)) continue;
             IEnumerable<Component> scripts = Keepers();
             foreach (string w in k == "score" ? words.Concat(((Row)setup["counters"]).Cast<string>()) : words)

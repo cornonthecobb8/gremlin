@@ -39,8 +39,36 @@ public static partial class GremlinBridge
         if (text == "@feet") return () => player == null || body == null ? null : V(Feet() * unit);
         if (text == "@scene") return () => SceneManager.GetActiveScene().name;
         if (text == "@timeScale") return () => N(Time.timeScale);
+        if (text == "@numbers") return Numbers;
         return () => { try { return Show(Find(text)); } catch (Exception e) { return "?? " + (e.InnerException ?? e).Message; } };
     }
+    // Every number and yes/no in the game's scripts, by an expression that reads it. For classes that exist more than once,
+    // only those of the player.
+    static object Numbers()
+    {
+        var found = new Map();
+        var own = Everything().SelectMany(g => g.GetComponents<UnityEngine.MonoBehaviour>()).Where(m => m != null && Ours(m.GetType())).GroupBy(m => m.GetType());
+        const BindingFlags mine = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        void Add(Type t, object self, string from)
+        {
+            for (Type at = t; at != null && Ours(at); at = at.BaseType)
+            {
+                foreach (FieldInfo f in at.GetFields(mine)) if (!f.IsLiteral && !f.Name.Contains("<") && (f.IsStatic || self != null) && Plain(f.FieldType)) found[from + "." + f.Name] = Show(f.GetValue(f.IsStatic ? null : self));
+                foreach (PropertyInfo p in at.GetProperties(mine)) if (p.CanRead && p.GetIndexParameters().Length == 0 && Plain(p.PropertyType) && (p.GetMethod.IsStatic || self != null)) try { found[from + "." + p.Name] = Show(p.GetValue(p.GetMethod.IsStatic ? null : self)); } catch { }
+            }
+        }
+        foreach (var kind in own)
+        {
+            var all = kind.ToList();
+            if (all.Count == 1) Add(kind.Key, all[0], kind.Key.Name);
+            else foreach (var m in all) if (player != null && m.transform.IsChildOf(player.transform)) { Add(kind.Key, m, "player." + kind.Key.Name); break; }
+        }
+        foreach (Assembly a in AppDomain.CurrentDomain.GetAssemblies()) if (GremlinState.gameAssemblies.Contains(a.GetName().Name) || a.GetName().Name.StartsWith("Assembly-CSharp"))
+            foreach (Type t in a.GetTypes()) if (t.IsAbstract && t.IsSealed && !t.Name.Contains("<")) Add(t, null, t.Name); // static classes
+        return found;
+    }
+    static bool Plain(Type t) => t == typeof(int) || t == typeof(float) || t == typeof(bool);
+    static bool Ours(Type t) => t.Assembly.GetName().Name is string n && (GremlinState.gameAssemblies.Contains(n) || n.StartsWith("Assembly-CSharp"));
     static void WatchTick() { if (eyes.Length > 0) watched.Add(new Row(eyes.Select(e => e()))); }
 
     // "@Spring (1)@.Spring.launchSpeed" starts at an object with that name (or path), "GameManager.Instance.Lives" at a class.
@@ -135,7 +163,7 @@ public static partial class GremlinBridge
             case Quaternion q: return V(q.eulerAngles);
             case Color c: return "#" + ColorUtility.ToHtmlStringRGBA(c);
             case LayerMask m: return "layers " + string.Join("+", Enumerable.Range(0, 32).Where(i => (m.value & 1 << i) != 0).Select(i => LayerMask.LayerToName(i) is string s && s != "" ? s : i.ToString()));
-            case Enum e: return e.ToString();
+            case Enum e: return $"{e.GetType().Name}.{e}";
             case Bounds b: return new Row { V(b.min), V(b.max) };
             case AnimationCurve k: return "curve " + string.Join(" ", k.keys.Select(x => $"{x.time:0.##}:{x.value:0.##}"));
             case UnityEventBase e: return "calls " + (e.GetPersistentEventCount() == 0 ? "nothing" : string.Join(", ", Enumerable.Range(0, e.GetPersistentEventCount()).Select(i => $"{(e.GetPersistentTarget(i) == null ? "MISSING" : e.GetPersistentTarget(i).name)}.{e.GetPersistentMethodName(i)}")));
