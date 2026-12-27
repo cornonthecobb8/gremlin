@@ -282,9 +282,10 @@ test('web: the example is fine, and problems planted in a copy are found', async
     ['game.js', '{ lives = 5; startLevel(', '{ startLevel('],
     ['game.js', "while (left >= STEP) { if (screen === 'playing') update(STEP); left -= STEP; }", "if (screen === 'playing') update(STEP);"],
     ['levels.js', 'x: 1760, y: 180, w: 16, h: 120', 'x: 1760, y: 260, w: 16, h: 40'],
+    ['game.js', 'else player.y = s.y + s.h;', 'else { player.y = s.y + s.h; continue; }'], // the player goes on pushing up against a ceiling
   ]);
   assert.deepEqual([...new Set(types(await run(first, 'web-1')))].filter((t) => t !== 'softlock'), ['double-death', 'ghost-floor', 'harmless', 'no-carry', 'old-checkpoint']);
-  assert.deepEqual([...new Set(types(await run(second, 'web-2')))], ['frame-rate', 'leftover-restart', 'script-error', 'skip', 'stale-text']);
+  assert.deepEqual([...new Set(types(await run(second, 'web-2')))], ['frame-rate', 'leftover-restart', 'script-error', 'skip', 'stale-text', 'sticky-ceiling']);
 });
 
 test('web: every setting can be given by hand', async () => {

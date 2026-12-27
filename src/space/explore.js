@@ -111,7 +111,7 @@ export async function search(d, { ticks: budget, seed, team, after = [], stopOnW
   const nodes = new Map();          // "progress|platform" -> { on, tries, spots }
   const edges = new Map();          // "from>to" -> { from, to, samples, n }
   const deaths = new Map();         // node -> Set of nodes you wake up on
-  const seen = { crash: null, below: null, through: new Map(), inside: new Map(), quickHits: null, farm: null, won: null, noKeyWin: null, badRespawn: new Map(), badNumber: null, teleport: null, errors: new Map(), wins: [], safest: null, firstWin: null, marks: new Map(), rests: new Map(), busy: null, endings: new Map(), unhurt: new Map(), items: new Map(), worth: new Map(), fall: null, over: null, hover: null, hits: new Map(), wakes: new Map() };
+  const seen = { crash: null, below: null, through: new Map(), inside: new Map(), quickHits: null, farm: null, won: null, noKeyWin: null, badRespawn: new Map(), badNumber: null, teleport: null, errors: new Map(), wins: [], safest: null, firstWin: null, marks: new Map(), rests: new Map(), busy: null, endings: new Map(), unhurt: new Map(), items: new Map(), worth: new Map(), fall: null, over: null, hover: null, bumps: [], hits: new Map(), wakes: new Map() };
   const afterlife = [];             // spots after a death, to see what dying resets
   const gotCoins = new Set(), speeds = new Map();
   const rich = { gains: 0, spots: [] }; // where the player stood with the most gained: enemies beaten and things opened
@@ -424,7 +424,7 @@ export async function search(d, { ticks: budget, seed, team, after = [], stopOnW
     }
     const from = choose(), wall = from.vx !== undefined && !climbed.has(spotOf(from)) && climbed.add(spotOf(from)) && await climb(from, from.vx, from.vz), todo = wall ? [...wall, ...plan(from)] : plan(from), r = await d.run(from.snap, todo, { rest: len(45) }), done = [];
     let before = from, node = from.node, launch = from.launch ?? from, launched = 0, lead = from.since ?? null, rise = 0, off = from.off ?? info.start.off;
-    let paid = from.paid, hadKey = from.hadKey, lastHit = -1e9, lastBy = '', lastAmount, held = 0, on = from.on, hurts = from.hurts, still = 0, drift = 0;
+    let paid = from.paid, hadKey = from.hadKey, lastHit = -1e9, lastBy = '', lastAmount, held = 0, on = from.on, hurts = from.hurts, still = 0, drift = 0, rose = 0, bump = null;
     now = { calm: from.calm ?? 1e9, flags: from.flags ?? [] };
     back.clear(); within.clear();
     const touching = new Map(); // hazard -> { calm, clean, left }
@@ -531,6 +531,9 @@ export async function search(d, { ticks: budget, seed, team, after = [], stopOnW
       }
       // Nothing in the air should move along at the same height for long. (Hanging still can be a ladder, or being out for a moment.)
       if (!p.on && Math.abs(p.y - before.y) < 0.002) { still++; drift += Math.hypot(p.x - before.x, p.z - before.z); } else still = drift = 0;
+      // Going up and then at once at the same height for a while: the player hit a ceiling, and something keeps pushing. (habits.js looks closer.)
+      if (still === 1 && Math.max(rise, rose) > 1) bump = { ...note(), i };
+      else if (!still && bump) { const n = { ...bump, ticks: i - bump.i, d }; if (!p.on && p.y < before.y && n.ticks > info.tps * 0.08 && seen.bumps.length < 200) later(i, () => seen.bumps.push(n)); bump = null; }
       if (still > info.tps * 0.4 && drift > 1 && !seen.hover) { const n = { ...note(), far: 0 }; later(i, () => { seen.hover ??= n; }, () => !seen.hover); still = drift = 0; }
 
       // How fast can each direction go? Only steady running on still ground counts.
@@ -548,7 +551,7 @@ export async function search(d, { ticks: budget, seed, team, after = [], stopOnW
       if (p.on && arrived?.(p)) { seen.won = { ...note(), ticks: done.length, hurts }; break; }
       const up = (p.y - before.y) * info.tps;
       if (!p.on && !before.on && i > 1 && up > 2 && up - rise > 2.5) keepInAir(p, before, i + 1, from, done, launch, stretch(launched), paid, hadKey, hurts);
-      rise = up;
+      rose = rise; rise = up;
       if (p.on) {
         if (p.node !== node) {
           link(node, p.node, launch, stretch(launched), hadKey);

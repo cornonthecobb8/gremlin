@@ -96,6 +96,69 @@ export async function habits(x, { ticks, seed, remote, known = [] }) {
   debug('walls', tried.size, 'stuck', stuck.length);
   if (stuck.length >= 2) add('sticky-wall', 'medium', `The player sticks to walls on ${L}`, `Jumping at the wall near ${at(stuck[0])} and holding that direction leaves the player hanging in the air. Letting go makes them fall.`, stuck[0]);
 
+  // ---- hitting a ceiling should end a jump ----
+  // The usual mistake: the speed up is kept in a variable of the game's own, and only the floor sets it back to zero. Then the
+  // player hangs there for exactly as long as that jump would still have gone up.
+  const held = [], speed = (t, k) => (t[k].y - t[k - 1].y) * tps, apart = (p, q) => Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 0.5;
+  // Going up, and then at once at the same height: when, and for how long?
+  const bump = (t) => {
+    for (let i = 3; i < t.length; i++) {
+      if (t[i].on || Math.abs(t[i].y - t[i - 1].y) > 0.002 || Math.max(speed(t, i - 1), speed(t, i - 2)) < 1) continue;
+      let k = i;
+      while (k < t.length && !t[k].on && quiet(t[k]) && Math.abs(t[k].y - t[i].y) < 0.02) k++;
+      return { at: i, ticks: k - i };
+    }
+    return null;
+  };
+  // How strongly is the player pulled down while going up? Low ceilings leave too little of a jump to tell, so look at a free one.
+  let pulls;
+  const usualPull = () => pulls ??= (async () => {
+    const got = [];
+    for (const q of jump > 0 ? evenly(all, 8) : []) {
+      const t = await play(q, [...press(jump, 0.35), ...hold(0, 0.6)]);
+      let best = [0, 0];
+      for (let i = 2, from = 2; i < t.length; i++) { if (t[i].on || t[i - 1].on || !quiet(t[i]) || speed(t, i) < 1 || speed(t, i) >= speed(t, i - 1)) from = i + 1; else if (i - from > best[1] - best[0]) best = [from, i]; }
+      if (best[1] - best[0] >= 4) got.push(((speed(t, best[0]) - speed(t, best[1])) * tps) / (best[1] - best[0]));
+    }
+    return middle(got) ?? 0;
+  })();
+  const hangs = async (own, snap, before, acts) => {
+    // Let go of everything at that moment. Whoever still hangs there does not do so because of a button.
+    const t = (await own.run(snap, [...acts, ...hold(0, 1.2)])).ticks, c = acts.length - 1, back = Math.max(3, Math.round(tps / 12)); used += t.length;
+    if (c < 3 || !t[c] || t.slice(c - 2, c + 1).some((p) => p.on || !quiet(p))) return;
+    const free = c >= back + 3 && t.slice(c - back - 2, c).every((p) => !p.on);
+    let k = c;
+    while (k < t.length && !t[k].on && quiet(t[k]) && Math.abs(t[k].y - t[c].y) < 0.02) k++;
+    const pull = free ? ((speed(t, c - 2 - back) - speed(t, c - 2)) * tps) / back : await usualPull(), rest = speed(t, c - 2) / pull, time = (k - c) / tps; // rest: how long the jump would still have gone up
+    if (k === t.length || t[k].on || t[k].y > t[c].y || pull < 3 || time < 0.1 || time < rest * 0.6 || time > rest * 1.5 + 0.08) return;
+    held.push({ path: [...before, ...acts, ...hold(0, time)], x: t[k - 1].x, y: t[k - 1].y, z: t[k - 1].z, time });
+  };
+  const bumps = [...seen.bumps].sort((a, b) => b.ticks - a.ticks);
+  for (const n of bumps.filter((n, i) => bumps.slice(0, i).every((o) => apart(o, n))).slice(0, 8)) await hangs(n.d, n.from.snap, fullPath({ from: n.from, actions: [] }), n.actions);
+  // Nobody jumps against the underside of a platform by chance very often, so do it on purpose, a bit too late as people do.
+  const under = jump > 0 && held.length < 4 ? evenly(info.boxes.filter((b) => b.kind !== 'crumble' && b.w > info.radius && (info.flat || b.d > info.radius)), 40) : [];
+  let hits = 0;
+  await Promise.all(under.map(async (b) => {
+    const gap = (s) => Math.hypot(Math.max(b.x - s.x, s.x - b.x - b.w, 0), info.flat ? 0 : Math.max(b.z - s.z, s.z - b.z - b.d, 0));
+    const near = all.filter(({ s }) => s.on !== b.id && b.y > s.y + info.height * 0.3 && b.y < s.y + info.height + 4 && gap(s) < 3).sort((p, q) => gap(p.s) - gap(q.s));
+    for (const { s, d: own } of evenly(near.slice(0, 40), 3)) {
+      const dx = b.x + b.w / 2 - s.x, dz = info.flat ? 0 : b.z + b.d / 2 - s.z, far = Math.hypot(dx, dz) || 1, m = info.moves.filter((w) => w.jump >= 0).sort((p, q) => q.x * dx + q.z * dz - p.x * dx - p.z * dz)[0];
+      for (const wait of !m || gap(s) === 0 && far < 0.5 ? [0] : [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9]) {
+        if (held.length >= 4) return;
+        const go = m?.i ?? 0, acts = [...(wait ? press(go, wait) : []), ...press(m?.jump ?? jump, 0.1), ...hold(m?.jump ?? jump, 0.3), ...hold(go, 0.5)], t = (await own.run(s.snap, acts)).ticks; used += t.length;
+        const c = bump(t);
+        if (c) hits++;
+        if (c && c.ticks > tps * 0.08) await hangs(own, s.snap, fullPath({ from: s.parent, actions: s.actions }), acts.slice(0, c.at + 1));
+      }
+    }
+  }));
+  debug('ceilings', bumps.length, 'tried', under.length, 'hit', hits, 'held', held.map((h) => h.time.toFixed(2)).join(' '));
+  // In one place only, it may be a narrow gap that the player got stuck in for a moment.
+  if (held.some((p, i) => held.slice(i + 1).some((q) => apart(p, q)))) {
+    const h = held.reduce((a, b) => (b.time > a.time ? b : a));
+    add('sticky-ceiling', 'medium', `The player sticks to ceilings on ${L}`, `Jumping against the underside of something near ${at(h)} leaves the player hanging there for ${h.time.toFixed(2)} seconds, without any button held. That is as long as the jump would still have gone up, so hitting a ceiling probably does not set the upward speed back to zero.`, h, { seconds: +h.time.toFixed(2), places: held.length });
+  }
+
   // ---- a dash should run out in the air ----
   const dashers = info.moves.filter((m) => m.acts?.length && m.jump >= 0), flights = [];
   for (const [k, q] of dashers.length ? evenly(all, 40).entries() : []) {

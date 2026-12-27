@@ -125,4 +125,4 @@ try {
     process.exitCode = cmd === 'names' ? await names(game, { out: v.out === 'report' ? 'review' : v.out }) : cmd === 'look' ? await look(game, { level: v.level, out: v.out === 'report' ? 'review' : v.out }) : await trial(game, args[1], { out: v.out === 'report' ? null : v.out });
   }
   else { console.log(HELP); if (!v.help && cmd !== 'help') process.exitCode = 2; }
-} catch (e) { console.error(`Error: ${e.message}`); process.exitCode = 2; }
+} catch (e) { console.error(process.env.GREMLIN_DEBUG ? e.stack : `Error: ${e.message}`); process.exitCode = 2; }
