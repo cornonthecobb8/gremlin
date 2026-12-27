@@ -64,10 +64,13 @@ public static class MakeLevels
     {
         GameObject g = GameObject.CreatePrimitive(PrimitiveType.Cube);
         g.name = name;
+        g.GetComponent<Renderer>().sharedMaterial = Paint(name);
         g.transform.position = new Vector3(x, y, z);
         g.transform.localScale = new Vector3(w, h, d);
         return g;
     }
+
+    static Material Paint(string name) => AssetDatabase.LoadAssetAtPath<Material>($"Assets/Materials/{name}.mat");
 
     static void Mover(float x, float y, float z, Vector3 travel, float seconds)
     {
@@ -101,6 +104,7 @@ public static class MakeLevels
         Object.DestroyImmediate(g.GetComponent<Collider>());
         g.name = "Player";
         g.tag = "Player";
+        g.GetComponent<Renderer>().sharedMaterial = Paint("Player");
         g.transform.position = new Vector3(x, y, z);
         g.transform.localScale = Vector3.one * .7f;
         CharacterController c = g.AddComponent<CharacterController>();
@@ -109,6 +113,8 @@ public static class MakeLevels
         g.AddComponent<PlayerController>();
         Camera cam = new GameObject("Main Camera").AddComponent<Camera>();
         cam.tag = "MainCamera";
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = new Color(.62f, .78f, .92f);
         cam.transform.SetParent(g.transform);
         cam.transform.localPosition = new Vector3(0, 8, -12);
         cam.transform.localRotation = Quaternion.Euler(35, 0, 0);

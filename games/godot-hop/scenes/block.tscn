@@ -2,7 +2,8 @@
 
 [ext_resource type="Script" path="res://scripts/block.gd" id="s"]
 
-
+[sub_resource type="StandardMaterial3D" id="color"]
+albedo_color = Color(0.45, 0.62, 0.42, 1)
 
 [node name="Block" type="StaticBody3D"]
 script = ExtResource("s")
@@ -10,3 +11,4 @@ script = ExtResource("s")
 [node name="Shape" type="CollisionShape3D" parent="."]
 
 [node name="Mesh" type="MeshInstance3D" parent="."]
+material_override = SubResource("color")

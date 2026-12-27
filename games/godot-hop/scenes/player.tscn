@@ -10,6 +10,9 @@ height = 1.4
 radius = 0.35
 height = 1.4
 
+[sub_resource type="StandardMaterial3D" id="color"]
+albedo_color = Color(0.95, 0.45, 0.3, 1)
+
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("s")
 
@@ -17,6 +20,7 @@ script = ExtResource("s")
 shape = SubResource("c")
 
 [node name="Mesh" type="MeshInstance3D" parent="."]
+material_override = SubResource("color")
 mesh = SubResource("m")
 
 [node name="Camera" type="Camera3D" parent="."]

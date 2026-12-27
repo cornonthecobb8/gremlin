@@ -8,6 +8,9 @@ size = Vector3(4, 4, 0.5)
 [sub_resource type="BoxMesh" id="m"]
 size = Vector3(4, 4, 0.5)
 
+[sub_resource type="StandardMaterial3D" id="color"]
+albedo_color = Color(0.5, 0.35, 0.22, 1)
+
 [node name="Door" type="StaticBody3D" groups=["doors"]]
 script = ExtResource("s")
 
@@ -15,4 +18,5 @@ script = ExtResource("s")
 shape = SubResource("b")
 
 [node name="Mesh" type="MeshInstance3D" parent="."]
+material_override = SubResource("color")
 mesh = SubResource("m")
