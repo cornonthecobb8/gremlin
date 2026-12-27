@@ -31,6 +31,7 @@ func see(e: String):
 	if e == "@scene": return b.current_scene.scene_file_path.get_file().get_basename() if is_instance_valid(b.current_scene) else ""
 	if e == "@numbers": return numbers()
 	if e == "@hidden": return hidden()
+	if e.begins_with("@own "): return own(node(e.substr(5)))
 	if e == "@timeScale": return 0.0 if b.paused else Engine.time_scale
 	var r = find(e)
 	return "?? " + r[1] if r[1] != "" else show(r[0])
@@ -64,6 +65,16 @@ func numbers() -> Dictionary:
 			var v = n.get(q.name)
 			if v is int or v is bool: out["%s.%s" % [from, q.name]] = v
 			elif v is float: out["%s.%s" % [from, q.name]] = num(v)
+	return out
+
+# The numbers and yes/no values of one thing and its parts, by their names.
+func own(n) -> Dictionary:
+	var out := {}
+	if n == null: return out
+	for q in [n] + n.find_children("*", "", true, false): if q.get_script() != null:
+		for p in q.get_property_list(): if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var v = q.get(p.name)
+			if (v is bool or v is int) and not p.name in out: out[p.name] = v
 	return out
 
 # What is between the camera and the player? Only in 3D.

@@ -55,6 +55,23 @@ test('godot: a game in which every name is nonsense is understood by trying thin
   assert.ok(JSON.parse(r.stdout).summary.every((s) => s.won));
 });
 
+test('godot: an item that stays and only remembers that it was taken is still an item', { skip: missing(() => findGodot()) }, async () => {
+  const dir = path.join(tmp, 'stays'), file = path.join(dir, 'scripts', 'pickup.gd');
+  fs.cpSync('games/godot-hop', dir, { recursive: true });
+  const text = fs.readFileSync(file, 'utf8'), one = text.replace('	if not body is Player:', '	if grabbed or not body is Player:').replace('			Game.score += 1\n			queue_free()', '			Game.score += 1\n			grabbed = true').replace('func _ready()', 'var grabbed := false\n\nfunc _ready()');
+  assert.equal(one.match(/grabbed/g).length, 3);
+  fs.writeFileSync(file, one);
+  const d = await loadSetup(dir).open('1');
+  try {
+    const coins = d.info.things.filter((t) => t.use === 'score');
+    assert.equal(coins.length, 2);
+    assert.ok(d.info.sees.includes('score: Game.score'), d.info.sees.join());
+    // Once it was touched, it counts as taken.
+    const at = coins[0], r = await d.probe({ acts: [[0, 30]], pokes: [[5, { place: [at.x, at.y - 0.4, at.z] }]], watch: ['Game.score'] });
+    assert.equal(r.watched.at(-1)[0], 1);
+  } finally { d.close(); }
+});
+
 test('godot: what the setup says about things counts', { skip: missing(() => findGodot()) }, async () => {
   const dir = path.join(tmp, 'map');
   fs.cpSync('games/godot-hop', dir, { recursive: true });

@@ -16,7 +16,7 @@ export const roleName = (role) => Object.keys(ROLES).find((k) => ROLES[k] === ro
 export async function learn({ info, ask }, { engine, level, keys, candidates = [], fixed = {}, known = {}, things = {}, trying = true }) {
   for (const [name, is] of Object.entries(things)) if (!(is in ROLES)) throw new WrongMap(`In "things", "${name}" is "${is}". It has to be one of: ${Object.keys(ROLES).join(', ')}.`);
   const L = await openLevel({ engine, keys, open: async () => ({ info, probe: (q) => ask({ do: 'diary', from: 0, follow: true, ...q }), close() {} }) }, level);
-  const { unit, down, flat, tps } = L, up = down ? -1 : 1, tall = info.height * unit, found = { keys: { ...keys }, roles: {}, kinds: [] };
+  const { unit, down, flat, tps } = L, up = down ? -1 : 1, tall = info.height * unit, found = { keys: { ...keys }, roles: {}, taken: {}, kinds: [] };
   const where = (o) => (engine === 'godot' ? `@${o.path}@.global_position` : `@${o.path}@.transform.position`), here = (o) => (engine === 'godot' ? `@${o.path}@.visible and @${o.path}@.is_inside_tree()` : `@${o.path}@.activeInHierarchy`);
   const height = (p) => up * p[1], flatly = (a, b) => (flat ? [a[0] - b[0], 0] : [a[0] - b[0], a[2] - b[2]]), size = (v) => Math.hypot(...v);
 
@@ -93,17 +93,23 @@ export async function learn({ info, ask }, { engine, level, keys, candidates = [
   // ---- touch one of them, and see what changes that would not have changed otherwise ----
   const T = Math.round(0.3 * tps), QUICK = Math.round(0.25 * tps), LONG = 6.4, numbers = { n: '@numbers' };
   const calm = await L.start.play([[[], LONG + 0.4]], { watch: numbers }), ready = L.start.after([[[], 0.3]]);
+  const calmOwn = (o) => Object.fromEntries((o.scripts ?? []).flatMap((s) => Object.entries(s.values ?? {}).filter(([, v]) => typeof v === 'boolean')));
   const jump3 = (a, b) => a && b && Math.hypot(b[0] - a[0], b[1] - a[1], (b[2] ?? 0) - (a[2] ?? 0)) > 2.5 * unit;
   const stayed = (m, at, times) => { for (let n = 0; n < times; n++) m = m.after([[[], 0.2]]).place(at); return m; };
   // With `stay`, the player is put back again and again for five seconds, for things that come and go.
   async function touch(o, { seconds = 1, set = null, at = on(o), stay = false } = {}) {
     let m = (set ? ready.set(set) : ready).place(at);
     if (stay) m = stayed(m, at, 24);
-    const watch = { ...numbers, here: here(o) }, r = await m.play([[[], stay ? 0.2 : seconds]], { watch, whole: stay });
+    const watch = { ...numbers, here: here(o), own: `@own ${o.path}` }, r = await m.play([[[], stay ? 0.2 : seconds]], { watch, whole: stay });
     if (stay) r.ticks = r.ticks.slice(T);
     // It may not be there at this moment anyway.
     const gone = r.last.here !== true && (await ready.play([[[], stay ? 5 : seconds]], { watch: { here: here(o) } })).last.here === true;
-    const t = { o, r, late: stay, blinks: !gone && r.ticks.some((q) => q.here !== true), changed: new Map(), loads: r.last.loads, scene: r.last.scene !== calm.last.scene, gone, rise: 0, back: null };
+    const t = { o, r, late: stay, blinks: !gone && r.ticks.some((q) => q.here !== true), changed: new Map(), loads: r.last.loads, scene: r.last.scene !== calm.last.scene, gone, rise: 0, back: null, once: null, fell: false };
+    // Some things stay after they were taken, and only remember it.
+    if (!gone && r.last.own && typeof r.last.own === 'object') t.once = Object.keys(r.last.own).find((k) => r.last.own[k] === true && r.ticks[0].own?.[k] !== undefined && r.ticks.slice(QUICK).every((q) => q.loads || q.own?.[k] === true) && (r.ticks[0].own[k] === false || !Object.keys(calmOwn(o)).length || calmOwn(o)[k] === false)) ?? null;
+    // Did the player fall a long way first? Then that is what started the level again.
+    const end = r.ticks.findIndex((q) => q.loads), low = r.ticks.slice(0, end < 0 ? undefined : end).filter((q) => q.at).at(-1);
+    t.fell = !!low && (height(at) - height(low.at)) / unit > 3;
     for (const k of Object.keys(r.ticks[0].n ?? {})) {
       const from = set?.[k] ?? calm.ticks[T - 1].n[k], i = r.ticks.findIndex((q, n) => q.n && q.n[k] !== from && (set || q.n[k] !== calm.ticks[T + n]?.n?.[k]));
       if (i < 0 || from === undefined) continue;
@@ -167,15 +173,6 @@ export async function learn({ info, ask }, { engine, level, keys, candidates = [
   const reach = (o) => { const [px, py, pz] = on(o), r = info.radius * unit; return { min: [px - r, Math.min(py, py + up * tall), pz - r], max: [px + r, Math.max(py, py + up * tall), pz + r] }; }, meets = (p, q) => (flat ? [0, 1] : [0, 1, 2]).every((i) => p.min[i] < q.max[i] && q.min[i] < p.max[i]);
   const hurt = (t) => harm(t) && !(t.gone && tests.some((q) => q.key !== t.key && !q.gone && harm(q) && meets(reach(t.o), shapeOf(q.o))));
 
-  // ---- and which one counts what the player collects? ----
-  const counts = new Map();
-  for (const t of tests) if (t.gone && !t.scene && !hurt(t)) for (const [k] of quickly(t, 1)) if (!isHealth(k)) counts.set(k, (counts.get(k) ?? 0) + 1);
-  const worth = (k) => 4 * /score|points/i.test(last(k)) + 2 * HINT.score.test(last(k)) + Math.min(1.5, counts.get(k) / 4);
-  const score = [...counts.keys()].sort((p, q) => worth(q) - worth(p))[0];
-  if (score) found.score = score;
-
-  // ---- what is each kind? ----
-  const solids = async (m) => new Map((await m.describe() ?? []).filter((o) => o.shapes?.some((s) => !s.trigger) && !o.player).map((o) => [o.path, JSON.stringify([o.off, o.shapes.map((s) => [s.off, s.min, s.max])])]));
   let usual = null, home, way = null; // the solid things when nothing happens; where the player wakes up after dying; how to die
   async function die(m) {
     for (const how of way ? [way] : [hurts && !hurts.t.gone && 'hurt', 'fall'].filter(Boolean)) {
@@ -188,10 +185,28 @@ export async function learn({ info, ask }, { engine, level, keys, candidates = [
     return null;
   }
   const flat2 = (p, q) => Math.hypot(p[0] - q[0], (p[2] ?? 0) - (q[2] ?? 0)) / unit;
+  async function wakesAt(o) { // after dying, does the player come back here instead of at the start?
+    if (home === undefined) home = await die(ready);
+    const woke = home && await die(ready.place(on(o)).after([[[], 0.4]]));
+    return !!woke && flat2(woke, home) > 0.5 && flat2(woke, on(o)) < 5;
+  }
+  // Checkpoints remember it too, so look at those first.
+  for (const t of tests) if (t.once && !harm(t)) t.wakes = await wakesAt(t.o);
+
+  // ---- and which one counts what the player collects? ----
+  const counts = new Map();
+  for (const t of tests) if ((t.gone || (t.once && !t.wakes)) && !t.scene && !hurt(t)) for (const [k] of quickly(t, 1)) if (!isHealth(k)) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const plain = new Set(tests.filter((t) => t.gone && !t.scene && !hurt(t)).flatMap((t) => quickly(t, 1).map(([k]) => k))); // what ordinary items raise
+  const worth = (k) => 4 * /score|points/i.test(last(k)) + 2 * HINT.score.test(last(k)) + Math.min(1.5, counts.get(k) / 4);
+  const score = [...counts.keys()].sort((p, q) => worth(q) - worth(p))[0];
+  if (score) found.score = score;
+
+  // ---- what is each kind? ----
+  const solids = async (m) => new Map((await m.describe() ?? []).filter((o) => o.shapes?.some((s) => !s.trigger) && !o.player).map((o) => [o.path, JSON.stringify([o.off, o.shapes.map((s) => [s.off, s.min, s.max])])]));
   async function roleOf(t) {
     const s = shapeOf(t.o), wide = Math.max(s.max[0] - s.min[0], s.max[2] - s.min[2]) / unit;
     if (t.scene && !hurt(t)) return 'goal';
-    if (hurt(t) || t.loads) return wide > 40 || up * topOf(s) < up * lowest ? 'pit' : 'hazard'; // (falling is checked in other ways)
+    if (hurt(t) || (t.loads && !t.fell)) return wide > 40 || up * topOf(s) < up * lowest ? 'pit' : 'hazard'; // (falling is checked in other ways)
     if (t.gone) {
       usual ??= await solids(ready.after([[[], 1.5]]));
       const now = await solids(ready.place(on(t.o)).after([[[], 1.5]]));
@@ -200,11 +215,16 @@ export async function learn({ info, ask }, { engine, level, keys, candidates = [
       if (hurts?.full > 1) { const heal = await touch(t.o, { seconds: 0.5, set: { [hurts.k]: hurts.full - 1 } }); if (heal.r.last.n?.[hurts.k] > hurts.full - 1) return 'none'; }
       return quickly(t, 1).length || [...t.changed].some(([, c]) => c.to === true && c.at <= QUICK) ? 'key' : t.all.length > 2 ? 'score' : 'none';
     }
+    if (t.wakes) return 'checkpoint';
+    // It remembers that it was touched, and something is counted. If that is not the score, it probably opens something.
+    // (An item may lie so close that the score goes up as well.)
+    const raised = t.once ? quickly(t, 1).map(([k]) => k).filter((k) => counts.has(k)) : [];
+    if (raised.length) return raised.includes(found.score) && !(plain.size && raised.some((k) => !plain.has(k))) ? 'score' : 'key';
     if (t.rise > Math.max(1.2, jumpHeight * 1.15)) return 'spring';
     if (t.changed.size) { // the next level often opens a moment later
       const long = await touch(t.o, { seconds: LONG });
       if (long.scene && !hurt(long)) return 'goal';
-      if (long.loads) return 'hazard';
+      if (long.loads && !long.fell) return 'hazard';
     }
     if (hurts && !t.late) { // something dangerous may come by now and then
       const long = await touch(t.o, { stay: true }), i = harm(long) ? long.changed.get(hurts.k)?.at ?? -1 : -1;
@@ -215,11 +235,7 @@ export async function learn({ info, ask }, { engine, level, keys, candidates = [
         if (!other) return 'hazard';
       }
     }
-    if (home === undefined) home = await die(ready);
-    if (home) {
-      const woke = await die(ready.place(on(t.o)).after([[[], 0.4]]));
-      if (woke && flat2(woke, home) > 0.5 && flat2(woke, on(t.o)) < 5) return 'checkpoint';
-    }
+    if (await wakesAt(t.o)) return 'checkpoint';
     return null; // nothing that Gremlin understands, so its name may help
   }
   const kindOf = (o) => { for (const [k, all] of kinds) if (all.some((q) => q.path === o.path)) return k; return null; }, dangers = new Set(tests.filter(hurt).map((t) => t.key));
@@ -235,6 +251,8 @@ export async function learn({ info, ask }, { engine, level, keys, candidates = [
     if (process.env.GREMLIN_DEBUG === 'kinds') debug(level, key);
     debug(level, role ?? (tests.some((t) => t.key === key) ? '?' : 'not tried'), all.length, 'x', all[0].path);
     if (role) for (const o of all) found.roles[o.path] = role === 'pit' ? 'none' : role;
+    const by = tests.find((t) => t.key === key && t.once)?.once;
+    if (by && (role === 'score' || role === 'key')) for (const o of all) found.taken[o.path] = by;
     if (role === 'pit') role = 'hazard';
     const o = all[0], owner = above(o), changed = tests.filter((t) => t.key === key).flatMap((t) => [...t.changed.keys()]);
     found.kinds.push({ name: o.scripts ? o.scripts[0].script : owner ? `${owner[0].scripts[0].script}/${owner[1]}` : stem(o.name), role: role ?? null, count: all.length, example: o.path, ...(role ? {} : { changed: [...new Set(changed)].slice(0, 4) }) });

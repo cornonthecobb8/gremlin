@@ -282,7 +282,10 @@ func survey() -> String:
 		elif named(n, ["check", "spike", "lava", "hazard", "trap", "saw", "enemy", "sensor", "trigger", "kill", "death", "hurt", "hit", "ladder", "water", "bounce", "spring"]): continue
 		elif named(n, ["key"]): list.append([n, "key"])
 		elif named(n, ["coin", "gem", "star", "collect", "pickup", "crystal", "fruit", "orb", "ring", "apple", "cherry", "token"]) or common(n, all): list.append([n, "score"])
-	for t in list: things.append({ "id": things.size() + 1, "path": str(scene.get_path_to(t[0])), "use": t[1], "kind": str(t[0].name).rstrip("0123456789").to_snake_case().trim_suffix("_") })
+	for t in list:
+		things.append({ "id": things.size() + 1, "path": str(scene.get_path_to(t[0])), "use": t[1], "kind": str(t[0].name).rstrip("0123456789").to_snake_case().trim_suffix("_") })
+		var taken = setup.get("learned", {}).get("taken", {}).get(things[-1].path) # it stays, but a value of its script says that it was taken
+		if taken != null: things[-1].latch = taken
 	# Bells, levers and the like. With very many of them, they are more likely to be something else.
 	var latches: Dictionary = setup.get("latches", {})
 	var latched := all.filter(func(n): return n != goal and n != player and not player.is_ancestor_of(n) and (n is Area2D or n is Area3D) and n.get_script() != null and latches.has(n.get_script().resource_path) and not list.any(func(t): return t[0] == n) and not named(n, ["check"]))

@@ -41,8 +41,20 @@ public static partial class GremlinBridge
         if (text == "@timeScale") return () => N(Time.timeScale);
         if (text == "@numbers") return Numbers;
         if (text == "@hidden") return Hidden;
+        if (text.StartsWith("@own ")) return () => Own(text.Substring(5));
         return () => { try { return Show(Find(text)); } catch (Exception e) { return "?? " + (e.InnerException ?? e).Message; } };
     }
+    // The whole numbers and yes/no values of one thing and its parts, by their names.
+    static object Own(string path)
+    {
+        var found = new Map();
+        GameObject g = Everything().FirstOrDefault(o => PathOf(o) == path);
+        if (g == null) return found;
+        foreach (UnityEngine.MonoBehaviour m in g.GetComponentsInChildren<UnityEngine.MonoBehaviour>(true)) if (m != null && Ours(m.GetType()))
+            foreach (FieldInfo f in m.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)) if ((f.FieldType == typeof(bool) || f.FieldType == typeof(int)) && !f.Name.Contains("<") && !found.ContainsKey(f.Name)) found[f.Name] = f.GetValue(m);
+        return found;
+    }
+
     // What is between the camera and the player? Only in 3D.
     static object Hidden()
     {

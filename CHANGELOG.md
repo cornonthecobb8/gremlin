@@ -8,6 +8,7 @@
 - `docs/REVIEW.md` is the guide for the agent.
 
 **Names no longer matter** in Godot and Unity games. Gremlin finds the buttons, the player, health, lives, score, hazards, items, keys, checkpoints, springs and the goal by trying things.
+- Items that stay in the level and only remember that they were taken are understood too, and so are bells and the like that are counted.
 - `names` shows what it recognized, and `things` in `gremlin.json` corrects it.
 
 **The automatic test**

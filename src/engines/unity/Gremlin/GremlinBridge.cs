@@ -569,7 +569,7 @@ public static partial class GremlinBridge
             if (g == player || g.transform.IsChildOf(player.transform) || !HasTrigger(g)) continue;
             bool given = setup.TryGetValue("goal", out object where) && where != null;
             string tried = Role(g);
-            if (tried != null && !given) { if (tried == "goal" && goal == null) { goal = g; goalId = GremlinState.IdOf(g); } else if (tried == "key" || tried == "score") things.Add(NewThing(g, tried)); continue; }
+            if (tried != null && !given) { if (tried == "goal" && goal == null) { goal = g; goalId = GremlinState.IdOf(g); } else if (tried == "key" || tried == "score") { Thing t = NewThing(g, tried); if (Learned("taken") is Map taken && taken.TryGetValue(PathOf(g), out object by)) t.latch = (string)by; things.Add(t); } continue; }
             if (goal == null && (given ? PathOf(g) == (string)where || g.name == (string)where : IsGoal(g))) { goal = g; goalId = GremlinState.IdOf(g); }
             else if (OwnName(g, "check", "spike", "lava", "hazard", "trap", "saw", "enemy", "sensor", "trigger", "kill", "death", "hurt", "hit", "ladder", "water", "bounce", "spring", "wind", "goal", "exit", "finish", "door", "zone")) continue;
             else if (OwnName(g, "key")) things.Add(NewThing(g, "key"));
