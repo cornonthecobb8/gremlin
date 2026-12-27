@@ -44,7 +44,8 @@ export async function testSpace(game, file, opts) {
   if (opts.json) console.log(JSON.stringify(report));
   else {
     console.log(`${report.meta.moves.toLocaleString('en-US')} moves in ${report.meta.seconds}s\n`);
-    for (const s of report.summary) console.log(`  ${s.level}. ${s.name.padEnd(14)} ${s.won ? `fastest ${s.seconds.toFixed(1).padStart(5)}s   hardest jump works ${pct(Math.min(1, ...s.jumps.map((j) => j.success))).padStart(4)}` : 'not finished'.padEnd(43)}   coins ${s.coins}`);
+    for (const s of report.summary) console.log(`  ${s.level}. ${s.name.padEnd(14)} ${s.won ? `fastest ${s.seconds.toFixed(1).padStart(5)}s   hardest jump works ${pct(Math.min(1, ...s.jumps.map((j) => j.success))).padStart(4)}` : (s.endless ? 'no goal found, so only explored' : 'not finished').padEnd(43)}   coins ${s.coins}`);
+    if (report.summary.some((s) => s.endless)) console.log('\nWithout a goal, everything that needs a way to finish the level is skipped. If there is one, say where in gremlin.json: "goal": "path/to/it", or "won": an expression.');
     if (game.keys) console.log(`\nWhat Gremlin is reading (wrong? see docs/ENGINES.md):\n  buttons  ${Object.entries(game.keys).filter(([, k]) => k).map(([d, k]) => `${d}: ${k}`).join(', ')}\n  level ${report.summary[0].level}  ${Object.entries(report.summary[0].reads).map(([k, x]) => `${k}: ${x ?? 'none found'}`).join(', ')}`);
     console.log(findings.length ? `\n${findings.length} problems\n` : '\nNo problems found.');
     for (const f of findings) console.log(`${f.id}. [${f.severity}] ${f.title}\n   ${f.detail}${String(f.level).includes(',') ? ` Seen on levels ${f.level}.` : ''}\n`);

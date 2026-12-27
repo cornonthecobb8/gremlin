@@ -110,7 +110,7 @@ function compare(a, b) {
   const key = (f) => `${f.type}: ${f.title.replace(/\d+(\.\d+)?s/, 'N s')}`, had = new Set(x.findings.map(key)), has = new Set(y.findings.map(key));
   const list = (title, fs_) => console.log(`${title}: ${fs_.length || 'none'}${fs_.map((f) => `\n  - ${f.title}`).join('')}`);
   list('Fixed', x.findings.filter((f) => !has.has(key(f)))); list('New', y.findings.filter((f) => !had.has(key(f)))); list('Still there', y.findings.filter((f) => had.has(key(f))));
-  const both = y.summary.map((s) => [s, x.summary.find((o) => o.level === s.level)]).filter(([, old]) => old), won = (s) => (s.won ? `fastest ${s.seconds.toFixed(1)}s, hardest jump ${pct(Math.min(1, ...s.jumps.map((j) => j.success)))}` : 'not finished');
+  const both = y.summary.map((s) => [s, x.summary.find((o) => o.level === s.level)]).filter(([, old]) => old), won = (s) => (s.endless ? 'no goal' : s.won ? `fastest ${s.seconds.toFixed(1)}s, hardest jump ${pct(Math.min(1, ...s.jumps.map((j) => j.success)))}` : 'not finished');
   console.log(y.meta.space ? '\nLevels' : '\nWin rates');
   for (const [s, old] of both) console.log(`  ${s.level}. ${s.name.padEnd(12)} ${s.bots ? Object.keys(s.bots).filter((k) => old.bots?.[k]).map((k) => `${k} ${pct(old.bots[k].won)} -> ${pct(s.bots[k].won)}`).join('   ') : `${won(old)} -> ${won(s)}`}`);
 }

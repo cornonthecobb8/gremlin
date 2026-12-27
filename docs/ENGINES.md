@@ -30,7 +30,7 @@ Gremlin works out the rest by trying things, see [How it finds out what is what]
 | `keys` | Which buttons move the player: `left`, `right`, `up`, `down`, `jump`, and up to two others in `extra`, such as `["dash"]`. In Godot these are input actions, or keys written as `key:A`. In Unity they are keys, such as `a` or `space`. `pause` is only used to check that the game really stands still. Gremlin guesses it, or you can give it, such as `"escape"`. |
 | `player`, `goal` | Where they are in the scene: node path or group in Godot, object name, path or tag in Unity |
 | `health`, `score`, `lives` | Where the game keeps them |
-| `won`, `lost` | Something that is true when the level is won or lost. Without these, touching the goal or moving on to another level counts as winning. |
+| `won`, `lost` | Something that is true when the level is won or lost. A level without any goal is only explored, and everything that needs a way to finish is skipped. Without these, touching the goal or moving on to another level counts as winning. |
 | `progress` | Something that changes when new places open up |
 | `things` | What objects are, if Gremlin does not find it out by itself: `{ "sweeper.gd": "hazard", "Relic": "item" }`. A name can be that of a script, an object (with or without its number), a group or tag, or a path in the scene. It can be `goal`, `hazard`, `enemy` (can be beaten by landing on it), `item`, `key`, `checkpoint`, `spring` or `nothing`. |
 | `learn` | `false` skips trying things out first, and goes by names only. It saves 5 to 30 seconds per level. |

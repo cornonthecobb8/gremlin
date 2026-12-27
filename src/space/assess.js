@@ -338,12 +338,12 @@ export async function assess(x, seed, { first } = {}) {
   if (s.badNumber) add('bad-number', 'high', 'The player position breaks on $L', 'The position or health became something that is not a number.', s.badNumber);
   if (s.below) add('falls-forever', 'high', 'You can fall forever on $L', `The player fell far below the level without dying, from ${at(s.below)}.`, s.below);
 
-  if (!s.won && !s.crash) {
+  if (!s.won && !s.crash && !x.endless) {
     const c = x.closest, up = c.goal ? c.goal.y - c.y : 0;
     add('impossible', 'high', '$L seems impossible to finish', `Gremlin explored ${x.cells} spots with ${x.used.toLocaleString('en-US')} moves and never reached the goal. The closest it could stand was ${c.d.toFixed(1)} m away${up > 0.3 ? `, with the goal ${up.toFixed(1)} m higher up` : ''}.`, spotNote(c.spot), { spots: x.cells, closest: c.d });
   }
   const missed = s.crash ? [] : [...x.coins].filter(([id]) => !x.gotCoins.has(id));
-  if (!s.won && missed.length > 1) { const [[, c]] = missed; add('unreachable-item', 'medium', `${missed.length} things to collect on $L seem impossible to reach`, `Nothing Gremlin tried touched them. That may have the same cause as not getting to the goal. One of them is the ${c.kind} at ${at(c)}.`, root, { at: { x: c.x, y: c.y, z: c.z } }); } else for (const [, c] of missed) add('unreachable-item', 'medium', `A ${c.kind} on $L seems impossible to reach`, `Nothing Gremlin tried touched the ${c.kind} at ${at(c)}.`, root, { at: { x: c.x, y: c.y, z: c.z } });
+  if (!s.won && missed.length > 1) { const [[, c]] = missed; add('unreachable-item', 'medium', `${missed.length} things to collect on $L seem impossible to reach`, `Nothing Gremlin tried touched them. ${x.endless ? '' : 'That may have the same cause as not getting to the goal. '}One of them is the ${c.kind} at ${at(c)}.`, root, { at: { x: c.x, y: c.y, z: c.z } }); } else for (const [, c] of missed) add('unreachable-item', 'medium', `A ${c.kind} on $L seems impossible to reach`, `Nothing Gremlin tried touched the ${c.kind} at ${at(c)}.`, root, { at: { x: c.x, y: c.y, z: c.z } });
 
   // Places with no way on and no way to die, while the rest of the level can be finished.
   if (s.won) {
@@ -421,7 +421,7 @@ export async function assess(x, seed, { first } = {}) {
     route,
     findings: found,
     summary: {
-      level, name: name ?? '', unit: info.unit ?? 1, flat: !!info.flat, won: !!s.won, seconds: s.won ? s.won.ticks / tps : null, spots: x.cells, moves: x.used + used,
+      level, name: name ?? '', unit: info.unit ?? 1, flat: !!info.flat, won: !!s.won, ...(x.endless && !s.won && { endless: true }), seconds: s.won ? s.won.ticks / tps : null, spots: x.cells, moves: x.used + used,
       coins: `${x.gotCoins.size}/${x.coins.size}`, chance: route.length ? route.reduce((p, e) => p * e.ease, 1) : null,
       jumps: route.map((e) => ({ from: place(e.from), to: place(e.to), success: e.ease })),
       ...(info.sees && { reads: { player: info.player, goal: info.goal && at(info.goal), health: null, score: null, ...Object.fromEntries(info.sees.map((s) => s.split(/: (.*)/s).slice(0, 2))), items: x.coins.size, keys: info.things.filter((q) => q.use === 'key').length } }),

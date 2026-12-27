@@ -15,6 +15,7 @@
 - New checks: falling through rising lifts, stopping when turning around quickly, a clock that goes on during a pause, living on without health, errors when everything is collected.
 - The report uses the game's own coordinates, counts a mistake in the code once instead of once per level, and lists findings that could not be repeated.
 - Several platforms on the same path count as one when it comes to waiting.
+- A level without a goal is explored and checked, instead of being called impossible to finish.
 
 ## 0.1.0
 

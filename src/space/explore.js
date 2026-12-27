@@ -36,7 +36,7 @@ export async function explore(open, { ticks, seed, tries = 3, together = 1 }) {
     // Once the searches have finished the level and got every coin between them, they can stop early.
     let team = new Team(together);
     const all = await Promise.all(Array.from({ length: together }, async (_, i) => search(await open(), { ticks, seed: i ? `${seed}+${i}` : seed, team })));
-    const done = (x) => x.seen.won || x.seen.crash;
+    const done = (x) => x.seen.won || x.seen.crash || x.endless;
     if (all.some(done)) return combine(all);
     // "Impossible" is a strong claim, so look much longer before making it. Half of the searches
     // carry on where they were, the others start again in case the first ones got stuck.
@@ -46,7 +46,7 @@ export async function explore(open, { ticks, seed, tries = 3, together = 1 }) {
   }
   let best = await search(await open(), { ticks, seed });
   // "Impossible" is a strong claim, so look again from scratch, harder, before making it.
-  const complete = (x) => x.seen.crash || (x.seen.won && x.gotCoins.size === x.coins.size);
+  const complete = (x) => x.seen.crash || (x.endless && x.gotCoins.size === x.coins.size) || (x.seen.won && x.gotCoins.size === x.coins.size);
   let used = best.used;
   for (let extra = 1; extra <= tries && !complete(best); extra++) {
     const next = await search(await open(), { ticks: ticks * 2, seed: `${seed}+${extra}` });
@@ -409,8 +409,12 @@ export async function search(d, { ticks: budget, seed, team, after = [], stopOnW
     return out;
   }
 
-  let nextMeet = MEET, comebacks = 0;
+  // A level without a goal is explored when there is nothing left to collect and no new place for a while.
+  const endless = !info.goal && !stopOnWin && !(info.sees ?? []).some((s) => /^won/.test(s));
+  let nextMeet = MEET, comebacks = 0, places = 0, newest = 0;
   while (used < budget && !seen.crash) {
+    if (nodes.size > places) { places = nodes.size; newest = used; }
+    if (endless && used > budget * 0.3 && used - newest > budget * 0.15 && gotCoins.size === coins.size) break;
     if (stopOnWin && seen.won && race) race.over = true;
     if ((stopOnWin && seen.won) || race?.over) break;
     if (team && used >= nextMeet) {
@@ -656,7 +660,7 @@ export async function search(d, { ticks: budget, seed, team, after = [], stopOnW
     }
   }
 
-  return { d, home, spots, nodes, edges, deaths, seen, coins, gotCoins, speeds, closest, used, cells: cells.size, hasKey };
+  return { d, home, spots, endless, nodes, edges, deaths, seen, coins, gotCoins, speeds, closest, used, cells: cells.size, hasKey };
 }
 
 export const world = (t) => `${t.node.split('|')[0]}|${t.left}|${t.off}`;

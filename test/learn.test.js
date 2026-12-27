@@ -72,6 +72,17 @@ test('godot: an item that stays and only remembers that it was taken is still an
   } finally { d.close(); }
 });
 
+test('godot: a level without a goal is explored, not called impossible', { skip: missing(() => findGodot()) }, async () => {
+  const dir = path.join(tmp, 'endless'), file = path.join(dir, 'scenes', 'level1.tscn');
+  fs.cpSync('games/godot-hop', dir, { recursive: true });
+  const text = fs.readFileSync(file, 'utf8'), less = text.replace(/\[node name="Goal"[^[]*/, '');
+  assert.notEqual(less, text);
+  fs.writeFileSync(file, less);
+  const r = await gremlin('test', dir, '--level', '1', '--runs', '50', '--out', path.join(tmp, 'endless-report'), '--json'), report = JSON.parse(r.stdout);
+  assert.ok(report.summary[0].endless); assert.equal(report.summary[0].coins, '2/2');
+  assert.deepEqual(types(r), []);
+});
+
 test('godot: what the setup says about things counts', { skip: missing(() => findGodot()) }, async () => {
   const dir = path.join(tmp, 'map');
   fs.cpSync('games/godot-hop', dir, { recursive: true });

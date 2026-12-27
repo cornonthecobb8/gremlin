@@ -19,7 +19,7 @@ export async function testLevel(open, { ticks, seed, together, order, fast, firs
   say('exploring');
   const x = await explore(open, { ticks, seed, together }).catch((e) => { clearInterval(clock); throw e; });
   try {
-    say(`${x.seen.won ? 'found a way to finish' : 'did not finish'} after ${x.used.toLocaleString('en-US')} moves, now judging the jumps`);
+    say(`${x.seen.won ? 'found a way to finish' : x.endless ? 'found no goal here, so it only explored; this took' : 'did not finish'} ${x.endless && !x.seen.won ? '' : 'after '} ${x.used.toLocaleString('en-US')} moves, now judging the jumps`);
     const { findings, summary, route } = await assess(x, seed, { first });
     say(`${summary.moves.toLocaleString('en-US')} moves so far, now checking what dying changes`);
     const more = await deeper(x, route, open, { ticks, seed, remote: together > 1 }), kept = [], clips = [];
