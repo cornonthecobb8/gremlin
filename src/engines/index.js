@@ -42,10 +42,11 @@ function readSetup(file) {
   return { engine, base: file };
 }
 
-export function loadSetup(file) {
+// `instead`: use the project in this folder, but this setup file. For an earlier version, which may not have one yet.
+export function loadSetup(file, instead) {
   const { base, ...setup } = readSetup(file), engine = ENGINES[setup.engine];
   if (!engine) throw new Error(`"engine" must be one of: ${Object.keys(ENGINES).join(', ')}.`);
-  const project = path.resolve(base, setup.project ?? '.');
+  const project = instead ?? path.resolve(base, setup.project ?? '.');
   // A web page says less about itself than a project does, so it has to be tried first.
   const seen = engine.scout?.(project, setup);
   const keys = { ...(seen ? seen.keys : engine.guessKeys(project)), ...setup.keys };

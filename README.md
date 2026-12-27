@@ -2,10 +2,11 @@
 
 Crash-test dummies for games. Gremlin plays your game thousands of times without graphics and reports what is broken, unfair or boring, with a replay of each problem.
 
-It is made for AI coding agents, which can write a game quickly but struggle to tell whether it plays well. There are two ways to use it:
+It is made for AI coding agents, which can write a game quickly but struggle to tell whether it plays well. There are three ways to use it:
 
 - **Automatic test:** one command, and Gremlin looks for the kinds of problems it knows. People can run this too.
 - **Review by an AI:** your AI agent reads the code, Gremlin describes every level in words, and the agent proves each suspicion by playing the real game. This finds far more. See [Review a game with an AI](#review-a-game-with-an-ai).
+- **After a change:** Gremlin plays the old and the new version with the same buttons and says what is different for the player. See [Did my change break something?](#did-my-change-break-something)
 
 There is no AI inside Gremlin itself, so it is free to run and needs no account.
 
@@ -110,6 +111,18 @@ Then it replays each jump on the way to the goal with the small timing errors pe
 Every finding is played again from the very start of the level. If it does not happen again, it is left out.
 
 "Seems impossible" means Gremlin searched hard, several times, and never got there. It is strong evidence, not proof.
+
+## Did my change break something?
+
+```
+node src/cli.js compare path/to/gremlin.json --since HEAD
+```
+
+This gets the last commit out of git (any commit, branch or tag will do), without touching your files. Then it explores both versions of a platformer side by side: every move is played in both, with the same buttons and from the same moment. Where they part, it tries that jump again a bit earlier, a bit later and in other directions. You get a list of what worked before and does not now, and the other way around, each with the buttons to repeat it. You can also name two folders: `compare old-game new-game`.
+
+An example from a real game. The usual fix for a player who sticks to ceilings is to set the upward speed to zero. Comparing took one minute and showed that 22 late jumps, which used to scrape past the edge of a platform and land, now end in a fall. With a slightly different fix it was 2.
+
+A game compared with itself is exactly the same in every move, in Godot, Unity and on a web page, so a difference in the list really comes from the change. Whether you want it is up to you. It says nothing about problems that both versions have.
 
 ## How well does it work?
 

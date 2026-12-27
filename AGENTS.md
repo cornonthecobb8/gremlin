@@ -8,7 +8,8 @@ While you are building or fixing a game:
 2. Look at a problem before fixing it. Each one names a round and a tick: `node src/cli.js show <game.js> 5-careful-0 --from 0 --to 20`. If you used `--seed` or the report shows `--kit`, use the same ones here.
    For 3D, web, Godot and Unity games, name the report and the problem number instead: `node src/cli.js show <game> report/before/report.json 2 --every 5`.
 3. Change one thing.
-4. Test again into another folder, then run `node src/cli.js compare report/before/report.json report/after/report.json`.
+4. Look at what your change does to the rest of the game: `node src/cli.js compare <game> --since HEAD` plays the last commit and your version with the same buttons, and lists what worked before and does not now. It takes about a minute per level and works for platformers. A fix often costs something somewhere else, so read the whole list, and look for a better fix if you do not want what you see.
+5. Test again into another folder, then run `node src/cli.js compare report/before/report.json report/after/report.json` to see which problems are gone and which are new.
 
 Use `--level 5` while working on one level, then test every level at the end, because a fix can break something else.
 

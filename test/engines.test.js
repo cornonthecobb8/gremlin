@@ -223,6 +223,26 @@ test('godot: finds what is unfair', { skip: missing(() => findGodot()) }, async 
   assert.deepEqual(types(r).filter((t) => t !== 'softlock').sort(), ['dead-end', 'double-death', 'ghost-floor', 'no-warning']);
 });
 
+test('godot: comparing two versions shows only what was changed', { skip: missing(() => findGodot()) }, async () => {
+  const dir = path.join(tmp, 'other-version'), file = path.join(dir, 'scripts', 'player.gd');
+  fs.cpSync('games/godot-hop', dir, { recursive: true });
+  const compare = async (name) => { const r = await gremlin('compare', 'games/godot-hop', dir, '--level', '1', '--runs', '60', '--out', path.join(tmp, name), '--json'); if (r.code === 2) throw new Error(r.stderr); return { code: r.code, ...JSON.parse(r.stdout).levels[0] }; };
+  const same = await compare('compare-same');
+  assert.deepEqual([same.code, same.lines, same.notes, same.count.same], [0, [], [], same.count.runs]);
+  const text = fs.readFileSync(file, 'utf8');
+  assert.ok(text.includes('coyote = 0.1'));
+  fs.writeFileSync(file, text.replace('coyote = 0.1', 'coyote = 0.0'));                 // no more help for jumps that are a bit late
+  const other = await compare('compare-other');
+  assert.equal(other.code, 1);
+  assert.ok(other.lines.some((l) => l.kind === 'lost'), JSON.stringify(other.lines.map((l) => l.title)));
+  assert.ok(other.count.same > other.count.runs * 0.5, 'most moves have nothing to do with it');
+});
+
+test('unity: a game compared with itself is exactly the same', { skip: missing(() => findUnity('games/unity-hop')) }, async () => {
+  const r = await gremlin('compare', 'games/unity-hop', 'games/unity-hop', '--level', '1', '--runs', '60', '--out', path.join(tmp, 'compare-unity'), '--json'), [l] = JSON.parse(r.stdout).levels;
+  assert.deepEqual([r.code, l.lines, l.count.same], [0, [], l.count.runs]);
+});
+
 // Both of these are real: they were in a popular starter kit, and players reported them.
 test('godot: finds a counter that never moves and a platform that falls faster on faster screens', { skip: missing(() => findGodot()) }, async () => {
   const dir = path.join(tmp, 'reported');

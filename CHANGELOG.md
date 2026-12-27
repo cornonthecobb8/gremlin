@@ -12,6 +12,8 @@
 - Items that stay in the level and only remember that they were taken are understood too, and so are bells and the like that are counted.
 - `names` shows what it recognized, and `things` in `gremlin.json` corrects it.
 
+**Comparing two versions.** `compare <game> --since HEAD`, or `compare <old game> <new game>`, plays two versions of a platformer with the same buttons and says what worked before and does not now, and the other way around. For Godot, Unity and web games, and for 3D games in JavaScript.
+
 **The automatic test**
 - New checks: falling through rising lifts, stopping when turning around quickly, a clock that goes on during a pause, living on without health, errors when everything is collected.
 - Two checks learned from bugs in a real game: a counter on the screen that never moves at all, and platforms that fall faster on a faster screen once somebody stands on them.

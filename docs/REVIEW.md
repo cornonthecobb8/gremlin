@@ -17,6 +17,10 @@ This works for Godot, Unity and web games. In all commands, `<game>` is a `greml
 
 `--out` keeps the result of every experiment file. Report what you proved, and for each one: what the player notices, the cause (file and line, or object and setting), and how you proved it. List suspicions that you could not prove separately.
 
+**Fixing what you found:** after each fix, run `node src/cli.js compare <game> --since HEAD`. It plays the version before and after with the same buttons and shows what else changed for the player. Then run your experiment again: it should say `NOT SEEN` now.
+
+**If the game belongs to somebody else,** talk to the person you work for before anything is sent. Find out first whether that project accepts reports and code made with AI. Many do not, and that is their decision, also when the bug is real. Where it is welcome: one problem at a time, a few plain sentences, how to see it, no more. Say that an AI was involved if anyone asks.
+
 ## Questions about the code
 
 **What stays behind?** Follow every variable that changes while playing, above all in objects that survive when a level is loaded (autoloads, singletons, static fields, saved data).

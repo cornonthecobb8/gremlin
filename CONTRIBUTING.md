@@ -20,7 +20,7 @@ The tests for Godot and Unity are skipped if you do not have that engine. With b
 
 | Folder | What is in it |
 |---|---|
-| `src/space` | Exploring a platformer and judging what was found. It knows nothing about engines. |
+| `src/space` | Exploring a platformer, judging what was found, and comparing two versions (`twin.js`, `versions.js`). It knows nothing about engines. |
 | `src/engines` | One folder per engine: starting a game, pressing buttons, saving and restoring a moment |
 | `src/probe` | `look` and `try`, for AIs that review a game (`docs/REVIEW.md`) |
 | `src/bots`, `src/run.js`, `src/analyze.js` | Grid games and roguelikes |

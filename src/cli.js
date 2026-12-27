@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadGame, playAll } from './pool.js';
+import { loadSetup } from './engines/index.js';
 import { playRound, replay, BOTS, botsFor } from './run.js';
 import { testKits, floorTable } from './runs.js';
 import { analyze, summarize, gearJobs } from './analyze.js';
@@ -11,6 +12,8 @@ import { dangerCells } from './nav.js';
 import { testSpace, showSpace } from './space/cli.js';
 import { look, trial } from './probe/cli.js';
 import { names } from './probe/names.js';
+import { compareGames } from './space/versions.js';
+import { earlier } from './engines/since.js';
 
 const HELP = `Gremlin: crash-test dummies for games.
 
@@ -27,8 +30,14 @@ const HELP = `Gremlin: crash-test dummies for games.
   gremlin show <3d game> <report.json> <problem number> [--from 0] [--to 90] [--every 5]
       For 3D, web, Godot and Unity games: print where the player is, tick by tick, in one of the reported replays.
 
+  gremlin compare <game> --since HEAD [--level 3] [--runs 200] [--out report]
+  gremlin compare <old game> <new game>
+      Play two versions with the same buttons and say what is different: what worked before and does not now, and the
+      other way around. For platformers: Godot, Unity, web, and 3D games in JavaScript. The old version can be any commit,
+      branch or tag in git. Exit code: 0 nothing plays differently, 1 something does, 2 Gremlin itself failed.
+
   gremlin compare <before/report.json> <after/report.json>
-      What changed between two tests.
+      What changed between the problems that two tests found.
 
   gremlin names <game> [--out review]
       Show which buttons, objects and values Gremlin recognized by trying things, and what it is not sure about,
@@ -42,7 +51,7 @@ const HELP = `Gremlin: crash-test dummies for games.
 
 const { values: v, positionals: [cmd, ...args] } = parseArgs({ allowPositionals: true, options: {
   level: { type: 'string' }, bot: { type: 'string' }, runs: { type: 'string', default: '200' }, seed: { type: 'string', default: '1' }, out: { type: 'string', default: 'report' },
-  json: { type: 'boolean' }, from: { type: 'string', default: '0' }, to: { type: 'string' }, every: { type: 'string', default: '1' }, kit: { type: 'string' }, help: { type: 'boolean' } } });
+  json: { type: 'boolean' }, from: { type: 'string', default: '0' }, to: { type: 'string' }, every: { type: 'string', default: '1' }, kit: { type: 'string' }, since: { type: 'string' }, help: { type: 'boolean' } } });
 const ROUND = /^(.+)-(careful|casual|reckless|gremlin)-(\d+)$/;
 const pct = (x) => `${Math.round(x * 100)}%`;
 const int = (name) => { const n = Number(v[name]); if (!Number.isInteger(n) || n < 0) throw new Error(`--${name} must be a whole number, got "${v[name]}"`); return n; };
@@ -105,6 +114,19 @@ async function show(file, id, extra) {
   }
 }
 
+// Two games, or one game and an earlier version of it from git.
+async function versions([a, b]) {
+  if (b) return [await loadGame(path.resolve(a)), await loadGame(path.resolve(b))];
+  const file = path.resolve(a), now = await loadGame(file);
+  if (now.engine) return [loadSetup(file, earlier(now.project, v.since).folder), now];
+  // A game in JavaScript may use files from anywhere in its repository.
+  let top = path.dirname(file);
+  while (!fs.existsSync(path.join(top, '.git'))) { if (path.dirname(top) === top) throw new Error(`${file} is not in a git repository.`); top = path.dirname(top); }
+  return [await loadGame(path.join(earlier(top, v.since).folder, path.relative(top, file))), now];
+}
+
+const isReport = (f) => { try { return Array.isArray(JSON.parse(fs.readFileSync(f, 'utf8')).findings); } catch { return false; } };
+
 function compare(a, b) {
   const [x, y] = [a, b].map((f) => JSON.parse(fs.readFileSync(f, 'utf8')));
   const key = (f) => `${f.type}: ${f.title.replace(/\d+(\.\d+)?s/, 'N s')}`, had = new Set(x.findings.map(key)), has = new Set(y.findings.map(key));
@@ -118,7 +140,8 @@ function compare(a, b) {
 try {
   if (cmd === 'test' && !v.help) await test(args[0]);
   else if (cmd === 'show' && !v.help) await show(...args);
-  else if (cmd === 'compare' && args.length === 2 && !v.help) compare(...args);
+  else if (cmd === 'compare' && args.length === 2 && !v.help && args.every(isReport)) compare(...args);
+  else if (cmd === 'compare' && args.length === (v.since ? 1 : 2) && !v.help) process.exitCode = await compareGames(...await versions(args), { level: v.level, runs: int('runs'), seed: int('seed'), out: v.out, json: v.json });
   else if ((cmd === 'look' || cmd === 'try' || cmd === 'names') && args[0] && !v.help) {
     const game = await loadGame(path.resolve(args[0]));
     if (!game.engine) throw new Error('This works for Godot, Unity and web games.');
