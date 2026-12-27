@@ -90,6 +90,24 @@ for (const [name, g] of Object.entries(GAMES)) {
   });
 }
 
+test('godot: gamepads, parts of a value, engine classes, chance and another number of steps per second', { skip: missing(() => findGodot()) }, async () => {
+  const dir = path.join(tmp, 'pad');
+  fs.cpSync('games/godot-hop', dir, { recursive: true });
+  const project = path.join(dir, 'project.godot'), text = fs.readFileSync(project, 'utf8');
+  fs.writeFileSync(project, text.replace(/(jump=\{[\s\S]*?"events": \[)/, '$1Object(InputEventJoypadButton,"resource_local_to_scene":false,"resource_name":"","device":-1,"button_index":0,"pressure":0.0,"pressed":true,"script":null), '));
+  fs.writeFileSync(path.join(dir, 'scripts', 'mover.gd'), fs.readFileSync(path.join(dir, 'scripts', 'mover.gd'), 'utf8') + '\nvar luck := roll()\nvar more := roll()\nfunc roll() -> int:\n	var dice := RandomNumberGenerator.new()\n	return dice.randi_range(0, 1000000)\n');
+  const run = async (more, work) => { fs.writeFileSync(path.join(dir, 'gremlin.json'), JSON.stringify({ engine: 'godot', levels: ['res://scenes/level1.tscn'], ...more })); const L = await openLevel(loadSetup(dir), '1'); try { return await work(L); } finally { L.close(); } };
+  await run({}, async (L) => {
+    const top = async (b) => Math.max(...(await L.start.play(`wait 0.3, ${b} 0.2, wait 0.6`)).ticks.map((t) => t.at[1]));
+    assert.ok(await top('joy:0') > await top('joy:3') + 1);
+    const r = await L.start.after('wait 0.3').set({ 'player.velocity.y': 9 }).play('wait 0.4', { watch: { bus: 'AudioServer.get_bus_name(0)', a: '@Mover@.luck', b: '@Mover@.more' } });
+    assert.ok(Math.max(...r.ticks.map((t) => t.at[1])) > 1, r.table(0.1));
+    assert.equal(r.last.bus, 'Master'); assert.notEqual(r.last.a, r.last.b);
+    assert.equal(L.tps, 60);
+  });
+  await run({ ticksPerSecond: 120 }, async (L) => { assert.equal(L.tps, 120); assert.ok((await L.start.play('right 0.5')).last.at[0] > 1); });
+});
+
 test('look writes a file with code, maps, oddities and things', async () => {
   const out = path.join(tmp, 'look'), r = await gremlin('look', 'games/web-hop', '--out', out), text = fs.readFileSync(path.join(out, 'look.md'), 'utf8');
   assert.equal(r.code ?? 0, 0);

@@ -438,6 +438,23 @@ export async function rules(x, open, { order, fast }) {
           for (const [id, p] of a) { const q = b.get(id); if (q && differ(p.far, q.far, 1.5)) { add('frame-rate', 'high', `The game plays differently on faster screens`, `On a screen with ${tps * fast} frames per second, the ${p.kind === 'mover' || p.kind === 'ground' ? 'moving platform' : p.kind.replaceAll('_', ' ')} around x ${r1(p.x)}, y ${r1(p.y)} moves ${(q.far / Math.max(p.far, 1e-6)).toFixed(1)} times as fast as with ${tps}.`, { path }, { slow: p.far, fast: q.far }); break; } }
         }
       }
+      // Things that only start to move when the player gets on them, such as a platform that falls.
+      if (d.probe && !found.some((f) => f.type === 'frame-rate')) {
+        const u = info.unit, up = info.down ? -1 : 1, stem = (key) => key.replace(/[\s\d_()-]+(?=\/|$)/g, ''), kinds = new Map();
+        for (const b of info.boxes) if (!b.moving && b.w < 30 && !kinds.has(stem(b.key))) kinds.set(stem(b.key), b);
+        for (const b of [...kinds.values()].slice(0, 40)) {
+          const top = [(b.x + b.w / 2) * u, up * (b.y + b.h + 0.05) * u, (b.z + b.d / 2) * u], job = { acts: [[0, Math.round(2.2 * tps)]], pokes: [[Math.round(0.3 * tps), { place: top }]], watch: [`@at ${b.key}`] };
+          const way = async (q) => { const r = await q.probe(job).catch(() => null), all = r?.watched?.map(([p]) => p) ?? [], end = all.findIndex((p) => !Array.isArray(p)), l = end < 0 ? all : all.slice(0, end); used += r?.ticks ?? 0; return l.length > tps * 0.5 ? l.map((p) => Math.hypot(...p.map((v, i) => v - l[0][i])) / u) : null; };
+          const a = await way(d);
+          if (!a || Math.max(...a) < 0.5) continue;
+          const c = await way(other), i = c && Math.min(a.findIndex((v) => v > Math.max(...a) * 0.6), c.length - 1);
+          if (c && differ(a[i], c[i], 0.3)) {
+            const [x0, y0, z0] = [b.x + b.w / 2, b.y + b.h, b.z + b.d / 2];
+            add('frame-rate', 'high', 'The game plays differently on faster screens', `On a screen with ${tps * fast} frames per second, the ${['ground', 'mover', 'crumble'].includes(b.kind) ? 'platform' : b.kind.replaceAll('_', ' ')} around x ${r1(x0)}, y ${r1(y0)}, z ${r1(z0)} gets ${(c[i] / Math.max(a[i], 1e-6)).toFixed(1)} times as far in the same time once the player stands on it.`, { path: wait(1) }, { slow: a[i], fast: c[i] });
+            break;
+          }
+        }
+      }
     } finally { other.close(); }
   }
   return { found, used, summary };
@@ -447,7 +464,9 @@ export async function rules(x, open, { order, fast }) {
     const labels = new Map(), hold = tps, lives = info.sees?.some((s) => /^health: .*lives/i.test(s));
     // A text can also say what it is about, such as "Lives 3".
     const says = { score: /(?:score|points)\D{0,3}(\d+)/i, health: lives ? /(?:lives|health|hp|hearts)\D{0,3}(\d+)/i : /(?:health|hp|hearts)\D{0,3}(\d+)/i };
-    for (const note of [seen.won, seen.busy, ...seen.wins.slice(1, 3), ...[...seen.wakes.values()].slice(0, 2), seen.over].filter(Boolean)) {
+    // Without a goal: the way to where the most was collected.
+    const rich = seen.won ? null : x.spots.filter((s) => s.parent && Number.isFinite(s.score)).sort((a, b) => b.score - a.score)[0];
+    for (const note of [seen.won, rich && { from: rich.parent, actions: rich.actions, x: rich.x, y: rich.y, z: rich.z }, seen.busy, ...seen.wins.slice(1, 3), ...[...seen.wakes.values()].slice(0, 2), seen.over].filter(Boolean)) {
       const path = [...fullPath(note), ...wait(2.5)], t = (await d.run(0, path, { film: true })).ticks;
       used += t.length;
       if (!t.some((p) => p.film.texts?.length)) return null;
@@ -466,6 +485,12 @@ export async function rules(x, open, { order, fast }) {
     // It has to show several values correctly, and change with them, or it is about something else.
     for (const q of labels.values()) if (q.wrong.length && q.right.size >= 2 && new Set(q.right.values()).size === q.right.size && q.right.size >= new Set(q.wrong.map((o) => o.value)).size * 1.5) return q.wrong[0];
     for (const q of labels.values()) { const bad = q.wrong.find((o) => o.named); if (bad && q.named >= 3) return bad; }
+    // A counter that shows the number from the beginning and never moves, while no other text follows that number.
+    for (const [key, q] of labels) {
+      const [first] = q.right, others = [...labels].some(([k, o]) => k !== key && o.what === q.what && o.right.size >= 2);
+      if (!first || q.right.size !== 1 || others || !/^(?:[^A-Za-z]{0,4}|\W*(?:score|points?|coins?|gems?|stars?|collected)\W*)\d+$/i.test(first[1].trim())) continue; // ("Keys 0" is about something else)
+      if (new Set(q.wrong.map((o) => o.value)).size >= 2 && q.wrong.every((o) => o.text === first[1].trim())) return q.wrong.at(-1);
+    }
     // Lives change when the player dies, so look at the screen before and after that.
     if (d.diary && info.sees?.some((s) => s.startsWith('lives: '))) for (const note of [seen.fall, ...seen.endings.values()].filter(Boolean).slice(0, 2)) {
       const path = [...fullPath(note), ...wait(2)], t = (await d.run(0, path, { film: true })).ticks, r = await d.diary(path), a = r.diary[0], b = r.diary.at(-1);

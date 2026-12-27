@@ -488,7 +488,7 @@ try {
   await openLevel(Number(/\d+$/.exec(setup.scene)?.[0] ?? 1));
   home = own;
   const f = w.feet(), info = {
-    tps, flat: true, unit: U, round: false, radius: round(w.body[0] / 2 / U), height: round(w.body[1] / U), goal: null, level: setup.scene, player: v.player.path, maxHealth: read.max ?? null,
+    tps, flat: true, unit: U, down: true, round: false, radius: round(w.body[0] / 2 / U), height: round(w.body[1] / U), goal: null, level: setup.scene, player: v.player.path, maxHealth: read.max ?? null,
     boxes: G.boxes.map((e) => ({ id: e.id, key: `${e.b.group.trim()} ${e.id}`, kind: e.kind, exact: !e.b.soft && !(e.b.cell && e.kind === 'door'), thin: !!e.b.thin, moving: e.moving, solid: true, x: e.x, y: e.y, z: e.z, w: e.w, h: e.h, d: e.d })),
     things: G.things.map((e) => ({ id: e.id, use: e.use, kind: e.kind, x: round(X(e.start[0] + e.start[2] / 2)), y: round(Y(e.start[1] + e.start[3] / 2)), z: 0 })),
     marks: G.marks.map((e) => ({ id: e.id, use: e.use, kind: e.kind, moving: e.moving, x: e.x, y: e.y, z: e.z, w: e.w, h: e.h, d: e.d })),

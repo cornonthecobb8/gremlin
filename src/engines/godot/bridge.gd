@@ -53,11 +53,17 @@ var last_hp := 0.0
 
 class Catcher extends Logger:
 	var errors := []
+	var others := []
 	var tick := 0
 	var own := 0
 	var lock := Mutex.new()
 	func _log_error(function: String, file: String, line: int, code: String, rationale: String, _e: bool, type: int, traces: Array[ScriptBacktrace]) -> void:
-		if type != Logger.ERROR_TYPE_SCRIPT: return
+		if type != Logger.ERROR_TYPE_SCRIPT: # something the engine complains about, such as a file that is not there
+			if type == Logger.ERROR_TYPE_ERROR:
+				lock.lock()
+				if others.size() < 20: others.append([rationale if rationale != "" else code, "", tick])
+				lock.unlock()
+			return
 		var text := rationale if rationale != "" else code
 		if "after await" in text: return
 		if file.ends_with("bridge.gd") or file.ends_with("probe.gd"): # a mistake in Gremlin, not in the game
@@ -83,6 +89,7 @@ func _initialize() -> void:
 	tree_changed.connect(func(): things_old = true; shapes_old = true)
 	var args := OS.get_cmdline_user_args()
 	setup = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
+	if setup.get("ticks"): Engine.physics_ticks_per_second = int(setup.ticks)
 	tcp.connect_to_host("127.0.0.1", int(args[0]))
 	while tcp.get_status() == StreamPeerTCP.STATUS_CONNECTING:
 		tcp.poll()
@@ -137,6 +144,7 @@ func load_level() -> void:
 	seed(1)
 	root.add_child(scene)
 	current_scene = scene
+	timers.beginning = false
 	level_tweens = tweens_now()
 	nodes_current = false
 
@@ -328,6 +336,8 @@ func opaque(b: Node) -> bool:
 	var drawn: Array = b.find_children("*", "GeometryInstance3D", true, false)
 	if b is GeometryInstance3D: drawn.append(b)
 	if b.get_parent() is MeshInstance3D: drawn.append(b.get_parent())
+	# In imported models, the picture often stands next to the solid part instead of around it.
+	if drawn.is_empty() and b.get_parent() != null: for s in b.get_parent().get_children(): if s is MeshInstance3D and str(b.name).begins_with(str(s.name)): drawn.append(s)
 	drawn = drawn.filter(func(m): return m.is_visible_in_tree() and not m is Label3D and not m is SpriteBase3D and not m is GPUParticles3D and not m is CPUParticles3D)
 	for m in drawn:
 		if m.transparency > 0.05: return false
@@ -634,7 +644,21 @@ func press(names: Array) -> void:
 	held = names
 	Input.flush_buffered_events()
 
+# An action of the project, a key ("key:A"), a button of a gamepad ("joy:0"), or one of its sticks ("axis:0:-0.5").
 func button(a: String, down: bool) -> void:
+	if a.begins_with("joy:"):
+		var j := InputEventJoypadButton.new()
+		j.button_index = int(a.trim_prefix("joy:")) as JoyButton
+		j.pressed = down
+		j.pressure = 1.0 if down else 0.0
+		Input.parse_input_event(j)
+		return
+	if a.begins_with("axis:"):
+		var m := InputEventJoypadMotion.new()
+		m.axis = int(a.get_slice(":", 1)) as JoyAxis
+		m.axis_value = float(a.get_slice(":", 2)) if down else 0.0
+		Input.parse_input_event(m)
+		return
 	if a.begins_with("key:"):
 		var k := InputEventKey.new()
 		k.keycode = OS.find_keycode_from_string(a.trim_prefix("key:"))
@@ -1414,7 +1438,7 @@ func _physics_process(_delta: float) -> bool:
 		var low := INF
 		for b in boxes: low = minf(low, b.y)
 		var errors: Array = log_catcher.take()
-		say({ "info": { "tps": Engine.physics_ticks_per_second, "flat": is2d, "unit": unit, "round": is_round, "radius": minf(size.x, size.z if not is2d else size.x) / 2, "height": size.y, "bottom": low - 12, "goal": g, "boxes": boxes, "things": list, "marks": marks, "maxHealth": most_health,
+		say({ "info": { "tps": Engine.physics_ticks_per_second, "flat": is2d, "unit": unit, "down": is2d, "round": is_round, "radius": minf(size.x, size.z if not is2d else size.x) / 2, "height": size.y, "bottom": low - 12, "goal": g, "boxes": boxes, "things": list, "marks": marks, "maxHealth": most_health,
 			"start": look(), "level": level_path, "player": str(scene.get_path_to(player)), "sees": exprs.keys().map(func(k): return "%s: %s" % [k, "%s.%s" % [exprs[k][0].name, exprs[k][1]] if not exprs[k][0] is Expression else (setup[k] if setup.get(k) else setup.learned[k])]) }, "errors": errors })
 		phase = "idle"
 	while phase == "idle":
@@ -1423,6 +1447,7 @@ func _physics_process(_delta: float) -> bool:
 			results = []
 			queue = []
 			probe.begin(job)
+			log_catcher.others = []
 			match job.do:
 				"quit": return true
 				"run": queue = [job]
@@ -1476,7 +1501,7 @@ func _physics_process(_delta: float) -> bool:
 		if step_i < queue[0].n and not left:
 			press_step()
 			return false
-		say({ "ok": { "diary": diary, "ticks": step_i, "steps": steps, "signs": signs_seen, "errors": log_catcher.take(), "watched": probe.watched, "trouble": probe.trouble, "described": probe.describe() if job.has("describe") else null, "unit": unit } })
+		say({ "ok": { "diary": diary, "ticks": step_i, "steps": steps, "signs": signs_seen, "errors": log_catcher.take(), "watched": probe.watched, "complaints": log_catcher.others, "trouble": probe.trouble, "described": probe.describe() if job.has("describe") else null, "unit": unit } })
 		job = null
 		finish()
 		return false

@@ -92,16 +92,16 @@ An experiment always plays from the start of the level, and takes about a second
 | `await m.on('Platforms/Lift')` | the player put on top of something, where it is at that moment |
 | `await m.describe()` | all objects at that moment |
 
-Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the game: `p`, `r`, `e`, `return`, `escape` in Unity; input actions such as `pause`, or `key:P`, in Godot; `p`, `Enter`, `Escape` in web games. A button that is named in two parts in a row stays down. Put `wait 0.1` in between, or write `jump!`, to press it again.
+Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the game: `p`, `r`, `e`, `return`, `escape` in Unity; input actions such as `pause`, or `key:P`, a gamepad button `joy:0` or a stick `axis:0:-0.5`, in Godot; `p`, `Enter`, `Escape` in web games. A button that is named in two parts in a row stays down. Put `wait 0.1` in between, or write `jump!`, to press it again.
 
-**What you get back:** `r.ticks` (every physics step: `s` seconds, `at` the feet, `health`, `lives`, `score`, `scene`, `loads`, `timeScale` and what you watch), `r.last`, `r.errors` (`message`, `where`), `r.end` (the moment to go on from), `r.changes('health')` (when a value changed), `r.table(0.25, 'name')` (rows to look at). It goes on when another level is loaded, so you can finish a level and see what happens in the next one: `loads` counts how often a level was loaded. If a screen in between waits for a button, Gremlin presses it in web games. In Godot and Unity you press it yourself.
+**What you get back:** `r.ticks` (every physics step: `s` seconds, `at` the feet, `health`, `lives`, `score`, `scene`, `loads`, `timeScale` and what you watch), `r.last`, `r.errors` (`message`, `where`), in Godot also `r.complaints` (what the engine itself complains about, such as a missing file), `r.end` (the moment to go on from), `r.changes('health')` (when a value changed), `r.table(0.25, 'name')` (rows to look at). It goes on when another level is loaded, so you can finish a level and see what happens in the next one: `loads` counts how often a level was loaded. If a screen in between waits for a button, Gremlin presses it in web games. In Godot and Unity you press it yourself.
 
 **What you can watch, set and call:**
 
 | Engine | An object in the level | The rest of the game |
 |---|---|---|
 | Unity | `@Hazards/Steam@.transform.position.y`, `@Lever@.Lever.pulled` (object, then component) | `GameManager.Instance.Lives`, `PlayerHealth.Health` (also private fields; a class without `Instance` means the one in the scene) |
-| Godot | `@Platforms/Lift@.position.y`, `@Door@.is_open` | `player.velocity.y`, `scene.time_left`, `GameState.lives` (an autoload), any expression |
+| Godot | `@Platforms/Lift@.position.y`, `@Door@.is_open` | `player.velocity.y`, `scene.time_left`, `GameState.lives` (an autoload), any expression, also with `Input`, `InputMap`, `ProjectSettings` and `AudioServer` |
 | Web | `level.platforms[2].x` | `lives`, `player.vy`, any expression |
 
 Coordinates are always the game's own, as in `look.md` and the test report. In Godot 2D and web games, y goes down. Distances in the test report are in meters: `L.unit` says how many of the game's units that is.
@@ -109,6 +109,8 @@ Coordinates are always the game's own, as in `look.md` and the test report. In G
 **Good experiments**
 
 - Let an experiment run long enough. A jump takes most of a second, so end with a `wait`, and check in `r.table()` that the player really got to where you wanted. An experiment in which nothing happened proves nothing.
+- Sounds are played on the real clock, not the one of the game, so do not wait for one to end.
+- Things that depend on chance are the same every time. Try several moments or places instead of the same experiment again.
 - Measure, and compare with how it should be: another object of the same kind, or the same thing before dying.
 - Putting the player somewhere or changing a value is fine to look at a mechanism. If the question is whether a player can get somewhere, use `reach` or play it.
 - To see how hard a jump is, try it from many starting points: `for (let run = 1; run < 40; run++) ... \`right ${run}t, right+jump 0.5, right 0.3\``, and count how often it works. People are 0.05 to 0.1 seconds off.

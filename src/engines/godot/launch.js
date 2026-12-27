@@ -164,13 +164,15 @@ export function candidates(project) {
   return [...new Set([...input(project).filter((n) => !/^ui_/.test(n) || all.includes(n)), ...['ui_left', 'ui_right', 'ui_up', 'ui_down', 'ui_accept'].filter((n) => all.includes(n)), ...[...all.matchAll(/\bKEY_([A-Z0-9]+)\b/g)].map((m) => `key:${m[1][0]}${m[1].slice(1).toLowerCase()}`)])];
 }
 
+const ownTicks = (project) => Number(/^common\/physics_ticks_per_second=(\d+)/m.exec(fs.readFileSync(path.join(project, 'project.godot'), 'utf8'))?.[1] ?? 60);
+
 let files = 0;
 export const fast = 2; // Godot can draw this many frames for every tick, to see if the game minds
-export function launcher({ exe, copy, touched, traits, pickups, latches, counters }, setup, tps = 60, fps = tps) {
+export function launcher({ exe, copy, touched, traits, pickups, latches, counters }, setup, tps = ownTicks(copy), fps = tps) {
   return (port) => {
     const file = path.join(os.tmpdir(), 'gremlin', `setup-${process.pid}-${port}-${files++}.json`);
     throwAway(file);
-    fs.writeFileSync(file, JSON.stringify({ ...setup, touched, traits, pickups, latches, counters, ...(process.env.GREMLIN_DEBUG && { debug: true }) }));
+    fs.writeFileSync(file, JSON.stringify({ ...setup, ticks: tps, touched, traits, pickups, latches, counters, ...(process.env.GREMLIN_DEBUG && { debug: true }) }));
     const child = spawn(exe, ['--headless', '--path', copy, '--fixed-fps', String(fps), '--script', BRIDGE, '--', String(port), file], { stdio: ['ignore', 'pipe', 'pipe'] });
     let text = '';
     const add = (d) => { text = (text + d).slice(-8000); };

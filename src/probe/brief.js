@@ -8,9 +8,11 @@ const minus = (a, b) => a.map((v, i) => num(v - (b[i] ?? 0)));
 // An object with everything below it that belongs to it.
 function wholes(objects) {
   const byPath = new Map(objects.map((o) => [o.path, o])), out = new Map(), seen = new Map();
-  for (const o of objects) {
+  const neighbor = (o) => { const p = /^(.*?)#/.exec(o.path)?.[1]; return p && byPath.has(p) ? p : null; };
+  for (const o of [...objects.filter((q) => !neighbor(q)), ...objects.filter(neighbor)]) {
+    // In imported models, the solid part of "platform" is often called "platform#StaticBody3D" and stands next to it.
+    const beside = neighbor(o), parts = (beside ? `${beside}/${o.path.slice(beside.length)}` : o.path).split('/');
     // Two objects can have the same path, so count them.
-    const parts = o.path.split('/');
     let root = o.path;
     for (let i = 1; i < parts.length; i++) { const p = parts.slice(0, i).join('/'), q = byPath.get(p); if (q && !q.tiles && (q.scripts || q.shapes || q.looks || q.body)) { root = p; break; } }
     if (root === o.path) { const n = (seen.get(root) ?? 0) + 1; seen.set(root, n); out.set(n > 1 ? `${root} #${n}` : root, { root: o, parts: [o] }); } else { const n = seen.get(root); out.get(n > 1 ? `${root} #${n}` : root).parts.push(o); }

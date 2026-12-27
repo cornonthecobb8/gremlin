@@ -123,7 +123,11 @@ Finding problems you planted yourself is easy, so AI agents that had not seen th
 | Godot, 3D | 10 of 10, and 2 real bugs that nobody had planted | 0 | a fresh AI, in 54 minutes |
 | Unity, 2D | 10 of 10 | 0 | the AI that built Gremlin, before it saw the answers |
 
-Two cautions: the automatic test had been improved on the first two games before, and all hidden problems were made by the same kind of AI that reviewed them. Problems that real people make may be harder.
+Two cautions: the automatic test had been improved on the first two games before, and all hidden problems were made by the same kind of AI that reviewed them.
+
+**A real game with real bugs.** So a fresh AI also reviewed an old version of a popular open-source starter kit for Godot, from before five bugs were fixed that people had found in it. It found **both bugs that change how the game plays** (a coin counter that never moves, and platforms that fall faster on faster screens). It missed the three that you can only see (two animations, and clouds that do not fade near the camera), because Gremlin does not draw anything. It also reported 13 other things, most of them measured in the running game. Two of those were checked in the newest version of the kit, and they are still there.
+
+The automatic test found neither of the two bugs at first. It has checks for both now, so that game is no longer a fair test for it.
 
 **Automatic test only.** These are the scores of the first test of each game, before anything was fixed because of it:
 
@@ -154,6 +158,7 @@ To judge an item, Gremlin plays the same round twice, once with the real item an
 
 ## What it cannot do
 
+- **See the game.** It works without graphics, so it knows where things are and whether they are visible, but not how they look. Animations, colors and effects need your own eyes.
 - **Tell you whether a game is fun.** You still need people for that.
 - **Find problems it has no check for.** "No problems found" by the automatic test means none of the kinds listed above. Let an AI review the game for the rest.
 - **Play as well as a person.** A low win rate may be the bot's fault, so check by hand.

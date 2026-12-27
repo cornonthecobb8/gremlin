@@ -23,10 +23,13 @@ static func tween(x) -> GremlinTween: # stands in for x.create_tween()
 	GremlinTween.all.append(t)
 	return t
 
-# Every game that is tested gets the same random numbers every time.
+# Every game that is tested gets the same random numbers every time, but not every thing in it the same as the others.
+static var beginning := true # is the level still being loaded?
+static var made := 0
 static func rng() -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new()
-	r.seed = 1
+	if beginning: made += 1
+	r.seed = hash(made) if beginning else 1
 	return r
 
 # A real deleted node takes its animations with it. One on the shelf has to be helped with that.
@@ -114,4 +117,6 @@ static func forget() -> void: # the level is gone, so the shelf can be emptied
 	for id in shelf: if is_instance_valid(shelf[id][0]): shelf[id][0].free()
 	shelf = {}
 	leaving = {}
+	beginning = true
+	made = 0
 	missing = 0

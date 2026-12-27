@@ -41,6 +41,7 @@ public static partial class GremlinBridge
         if (text == "@timeScale") return () => N(Time.timeScale);
         if (text == "@numbers") return Numbers;
         if (text == "@hidden") return Hidden;
+        if (text.StartsWith("@at ")) return () => { GameObject g = Everything().FirstOrDefault(o => PathOf(o) == text.Substring(4)); return g == null ? null : V(g.transform.position); };
         if (text.StartsWith("@own ")) return () => Own(text.Substring(5));
         return () => { try { return Show(Find(text)); } catch (Exception e) { return "?? " + (e.InnerException ?? e).Message; } };
     }

@@ -223,6 +223,20 @@ test('godot: finds what is unfair', { skip: missing(() => findGodot()) }, async 
   assert.deepEqual(types(r).filter((t) => t !== 'softlock').sort(), ['dead-end', 'double-death', 'ghost-floor', 'no-warning']);
 });
 
+// Both of these are real: they were in a popular starter kit, and players reported them.
+test('godot: finds a counter that never moves and a platform that falls faster on faster screens', { skip: missing(() => findGodot()) }, async () => {
+  const dir = path.join(tmp, 'reported');
+  fs.cpSync('games/godot-hop', dir, { recursive: true });
+  const change = (file, from, to) => { const p = path.join(dir, file), text = fs.readFileSync(p, 'utf8'); assert.ok(text.includes(from), from); fs.writeFileSync(p, text.replace(from, () => to)); };
+  change('scripts/hud.gd', '	Game.changed.connect(refresh)\n', '');
+  change('scripts/hud.gd', '"Coins %d   Lives %d" % [Game.score, Game.lives]', '"%d" % Game.score');
+  change('scenes/level1.tscn', '[node name="Goal"', '[node name="Coin3" parent="." instance=ExtResource("coin")]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 1.3, 0)\n\n[node name="Goal"');
+  change('scripts/crumble.gd', 'var falling := false', 'var falling := false\nvar speed := 0.0\n@onready var home := position\nfunc _process(delta: float) -> void:\n	if falling:\n		speed += 0.25\n		position.y -= speed * delta');
+  change('scripts/crumble.gd', '	falling = false', '	falling = false\n	speed = 0.0\n	position = home');
+  const r = await gremlin('test', dir, '--level', '1', '--out', path.join(tmp, 'reported-report'), '--json'), all = types(r);
+  for (const t of ['frame-rate', 'stale-text']) assert.ok(all.includes(t), `${t} in ${all}`);
+});
+
 test('web: everything a page keeps in memory can be saved and put back', () => {
   assert.equal(execFileSync(process.execPath, ['--expose-internals', '--experimental-vm-modules', '--no-warnings', 'test/fixtures/web-memory/run.js'], { encoding: 'utf8' }).trim(), 'ok');
 });

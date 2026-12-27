@@ -12,7 +12,7 @@ export function readButtons(text, tps) {
   const parts = Array.isArray(text) ? text : String(text).split(',').map((s) => s.trim()).filter(Boolean);
   return parts.map((p) => {
     if (Array.isArray(p)) return [list(p[0]), Math.max(1, Math.round(p[1] * tps)), false];
-    const m = /^(\S+?)(!?)\s+([\d.]+)(t?)$/.exec(p);
+    const m = /^(\S.*?)(!?)\s+([\d.]+)(t?)$/.exec(p);
     if (!m) throw new Error(`"${p}" is not like "right+jump 0.5" (buttons, then seconds, or ticks such as 3t).`);
     return [m[1] === 'wait' ? [] : m[1].split('+'), Math.max(1, m[4] ? Number(m[3]) : Math.round(Number(m[3]) * tps)), !!m[2]];
   });
@@ -42,7 +42,7 @@ export async function openLevel(game, name, { fps } = {}) {
       const [, , loads, health, lives, score] = r.diary[Math.max(k, 0)], [at, scene, timeScale, ...rest] = r.watched[i];
       ticks.push({ t: i + 1, s: round((i + 1) / tps), at, scene, loads, health, lives, score, timeScale, ...Object.fromEntries(names.map((n, j) => [n, rest[j]])) });
     }
-    return { ticks, errors: (r.errors ?? []).map(([message, where, t]) => ({ message, where, t })), described: r.described, unit: r.unit };
+    return { ticks, errors: (r.errors ?? []).map(([message, where, t]) => ({ message, where, t })), complaints: (r.complaints ?? []).map(([message, , t]) => ({ message, t })), described: r.described, unit: r.unit };
   }
 
   const moment = (path, pokes, from) => {
@@ -77,7 +77,7 @@ export async function openLevel(game, name, { fps } = {}) {
     // When did this value change? [[seconds since the start of the level, new value], ...]
     changes(name) { const out = []; let old; for (const t of r.ticks) { const v = JSON.stringify(t[name]); if (v !== old) out.push([t.s, t[name]]); old = v; } return out; },
     // Some rows to look at.
-    table(every = 0.25, ...columns) { const n = Math.max(1, Math.round(every * tps)); return r.ticks.filter((_, i) => i % n === 0 || i === r.ticks.length - 1).map((t) => `${t.s.toFixed(2)}s at ${t.at?.map((v) => v.toFixed(2)).join(', ') ?? 'nowhere'}  health ${t.health} lives ${t.lives} score ${t.score}${t.loads ? ` ${t.scene} (load ${t.loads})` : ''}${t.timeScale !== 1 && t.timeScale !== undefined ? ` timeScale ${t.timeScale}` : ''}${columns.map((c) => `  ${c} ${JSON.stringify(t[c])}`).join('')}`).join('\n'); },
+    table(every = 0.25, ...columns) { const n = Math.max(1, Math.round(every * tps)); return r.ticks.filter((_, i) => i % n === 0 || i === r.ticks.length - 1).map((t) => `${t.s.toFixed(2)}s at ${t.at?.map((v) => v.toFixed(2)).join(', ') ?? 'nowhere'}${['health', 'lives', 'score'].map((k) => (t[k] === null || t[k] === undefined ? '' : `  ${k} ${t[k]}`)).join('')}${t.loads ? ` ${t.scene} (load ${t.loads})` : ''}${t.timeScale !== 1 && t.timeScale !== undefined ? ` timeScale ${t.timeScale}` : ''}${columns.map((c) => `  ${c} ${JSON.stringify(t[c])}`).join('')}`).join('\n'); },
   });
   const named = (n, seen) => {
     const hits = seen.filter((o) => o.path === n), all = hits.length ? hits : seen.filter((o) => o.name === n), some = all.length ? all : seen.filter((o) => o.path.toLowerCase().includes(n.toLowerCase()));
@@ -88,7 +88,8 @@ export async function openLevel(game, name, { fps } = {}) {
 
   // Where can a player get to? Gremlin explores the level by itself, and remembers how it got to every spot.
   async function wander(ticks) {
-    const x = await explore((how) => game.open(name, how), { ticks, seed: 'probe', together: 3 }), own = buttonsFor(keys), names = Object.keys(own), raw = (p) => [p.x * unit, (down ? -1 : 1) * p.y * unit, (p.z ?? 0) * unit].map(round);
+    const t0 = Date.now(), clock = setInterval(() => process.stderr.write(`  still exploring level ${name} (${Math.round((Date.now() - t0) / 1000)}s)\n`), 60000);
+    const x = await explore((how) => game.open(name, how), { ticks, seed: 'probe', together: 3 }).finally(() => clearInterval(clock)), own = buttonsFor(keys), names = Object.keys(own), raw = (p) => [p.x * unit, (down ? -1 : 1) * p.y * unit, (p.z ?? 0) * unit].map(round);
     const path = (note) => { const out = []; for (const a of fullPath(note)) { const last = out.at(-1); if (last && a < FRESH && last.a === a % FRESH) last[1]++; else { const s = [own[names[a % FRESH]], 1, a >= FRESH]; s.a = a % FRESH; out.push(s); } } return out.map((s) => [s[0], s[1], s[2]]); };
     const spots = (x.all ?? [x]).flatMap((y) => y.spots.map((s) => ({ at: raw(s), path: () => path({ from: s.parent, actions: s.actions }), length: s.tick })));
     for (const y of x.all ?? [x]) y.d.close?.();

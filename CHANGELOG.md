@@ -6,6 +6,7 @@
 - `look` describes every level in words and maps, and lists what is odd: one thing that differs from the others of its kind, pictures that do not match what is solid, paths in the code that lead nowhere.
 - `try` runs small experiments in the real game: press any button, put the player anywhere, change and watch any value, on any screen speed.
 - `docs/REVIEW.md` is the guide for the agent.
+- In Godot, experiments can also use gamepads (`joy:0`, `axis:0:-0.5`), engine classes such as `AudioServer`, and another number of physics steps per second.
 
 **Names no longer matter** in Godot and Unity games. Gremlin finds the buttons, the player, health, lives, score, hazards, items, keys, checkpoints, springs and the goal by trying things.
 - Items that stay in the level and only remember that they were taken are understood too, and so are bells and the like that are counted.
@@ -13,6 +14,7 @@
 
 **The automatic test**
 - New checks: falling through rising lifts, stopping when turning around quickly, a clock that goes on during a pause, living on without health, errors when everything is collected.
+- Two checks learned from bugs in a real game: a counter on the screen that never moves at all, and platforms that fall faster on a faster screen once somebody stands on them.
 - The report uses the game's own coordinates, counts a mistake in the code once instead of once per level, and lists findings that could not be repeated.
 - Several platforms on the same path count as one when it comes to waiting.
 - A level without a goal is explored and checked, instead of being called impossible to finish.

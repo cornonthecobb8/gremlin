@@ -697,7 +697,7 @@ public static partial class GremlinBridge
         {
             ["info"] = new Map
             {
-                ["tps"] = Mathf.RoundToInt(1 / GremlinClock.step), ["flat"] = is2d, ["unit"] = unit, ["round"] = round, ["radius"] = (is2d ? size.x : Mathf.Min(size.x, size.z)) / 2, ["height"] = size.y, ["bottom"] = low - 12,
+                ["tps"] = Mathf.RoundToInt(1 / GremlinClock.step), ["flat"] = is2d, ["unit"] = unit, ["down"] = false, ["round"] = round, ["radius"] = (is2d ? size.x : Mathf.Min(size.x, size.z)) / 2, ["height"] = size.y, ["bottom"] = low - 12,
                 ["goal"] = goal ? Spot(Middle(goal)) : null,
                 ["boxes"] = new Row(boxes.Select(b => (object)new Map { ["id"] = b.id, ["key"] = b.key, ["kind"] = b.kind, ["exact"] = b.exact, ["moving"] = b.moving, ["opaque"] = b.opaque, ["solid"] = true, ["x"] = b.at.min.x, ["y"] = b.at.min.y, ["z"] = b.at.min.z, ["w"] = b.at.size.x, ["h"] = b.at.size.y, ["d"] = b.at.size.z })),
                 ["marks"] = new Row(marks.Select(m => (object)new Map { ["id"] = m.id, ["use"] = m.use, ["kind"] = m.kind, ["moving"] = m.moving, ["x"] = m.at.min.x, ["y"] = m.at.min.y, ["z"] = m.at.min.z, ["w"] = m.at.size.x, ["h"] = m.at.size.y, ["d"] = m.at.size.z })),

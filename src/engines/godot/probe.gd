@@ -32,6 +32,9 @@ func see(e: String):
 	if e == "@numbers": return numbers()
 	if e == "@hidden": return hidden()
 	if e.begins_with("@own "): return own(node(e.substr(5)))
+	if e.begins_with("@at "):
+		var n = node(e.substr(4))
+		return show(n.global_position) if n != null and (n is Node2D or n is Node3D) else null
 	if e == "@timeScale": return 0.0 if b.paused else Engine.time_scale
 	var r = find(e)
 	return "?? " + r[1] if r[1] != "" else show(r[0])
@@ -77,6 +80,7 @@ func own(n) -> Dictionary:
 			if (v is bool or v is int) and not p.name in out: out[p.name] = v
 	return out
 
+var faces := {} # mesh -> its triangles
 # What is between the camera and the player? Only in 3D.
 func hidden():
 	var p = hero()
@@ -89,9 +93,11 @@ func hidden():
 	var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(ask)
 	if not hit.is_empty() and hit.collider is Node and not p.is_ancestor_of(hit.collider) and b.opaque(hit.collider): return str(b.current_scene.get_path_to(hit.collider))
 	for n in b.current_scene.find_children("*", "MeshInstance3D", true, false): # pictures without anything solid hide things too
-		if n.mesh is BoxMesh and n.is_visible_in_tree() and not p.is_ancestor_of(n) and b.opaque(n):
-			var back: Transform3D = n.global_transform.affine_inverse()
-			if n.get_aabb().intersects_segment(back * from, back * to) != null and not n.get_aabb().has_point(back * from): return str(b.current_scene.get_path_to(n))
+		if n.mesh == null or not n.is_visible_in_tree() or p.is_ancestor_of(n): continue
+		var back: Transform3D = n.global_transform.affine_inverse()
+		if n.get_aabb().intersects_segment(back * from, back * to) == null or not b.opaque(n): continue
+		if not n.mesh in faces: faces[n.mesh] = n.mesh.generate_triangle_mesh()
+		if faces[n.mesh] != null and not faces[n.mesh].intersect_segment(back * from, back * to).is_empty(): return str(b.current_scene.get_path_to(n))
 	return null
 
 func low(): # from the player's origin to the feet
@@ -99,8 +105,8 @@ func low(): # from the player's origin to the feet
 
 # "@Spring3@.power" starts at a node with that name or path. Anything else is an expression with player, scene, goal and the autoloads.
 func find(text: String) -> Array: # [value, what went wrong]
-	var names := ["player", "scene", "goal", "Engine", "tree"]
-	var vals := [hero(), b.current_scene, b.goal if is_instance_valid(b.goal) else null, Engine, b]
+	var names := ["player", "scene", "goal", "tree", "Engine", "Input", "InputMap", "ProjectSettings", "AudioServer"]
+	var vals := [hero(), b.current_scene, b.goal if is_instance_valid(b.goal) else null, b, Engine, Input, InputMap, ProjectSettings, AudioServer]
 	for a in b.autoloads(): names.append(str(a.name)); vals.append(a)
 	while text.contains("@"):
 		var from := text.find("@")
@@ -146,6 +152,14 @@ func change(q: Dictionary) -> void:
 	for k in q.get("set", {}):
 		var cut: int = k.rfind(".")
 		var r := find(k.substr(0, cut))
+		if r[1] == "" and typeof(r[0]) in [TYPE_VECTOR2, TYPE_VECTOR3, TYPE_COLOR]: # a part of a value, such as player.velocity.y
+			var whole = r[0]
+			var up_to: int = k.rfind(".", cut - 1)
+			var owner := find(k.substr(0, up_to))
+			if k.substr(cut + 1) in ["x", "y", "z", "r", "g", "b", "a"] and owner[0] is Object:
+				whole[k.substr(cut + 1)] = float(q.set[k])
+				owner[0].set(k.substr(up_to + 1, cut - up_to - 1), whole)
+				continue
 		if r[1] != "" or not r[0] is Object: trouble = "%s: %s" % [k, r[1] if r[1] != "" else "that is not an object"]; continue
 		var name: String = k.substr(cut + 1)
 		if not name in r[0]: trouble = "%s has no \"%s\"" % [k.substr(0, cut), name]; continue
