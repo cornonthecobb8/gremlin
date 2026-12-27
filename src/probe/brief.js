@@ -107,7 +107,7 @@ function map2d(level, kinds, letters) {
     const shapes = a.w.parts.flatMap((p) => (p.shapes ?? []).filter((s) => !s.off)), boxes = shapes.filter((s) => s.max[0] - s.min[0] < 400 * cell);
     if (boxes.length) for (const s of boxes) (s.trigger || a.w.parts.some((p) => p.player) ? things : solid).push([letters.get(key), s, a]);
   }
-  for (const o of objects) if (o.name === 'solid ground') solid.push(['#', o.shapes[0], { w: { root: o } }]);
+  for (const o of objects) if (o.name === 'solid ground') solid.push([/^tile (\S)/.exec(o.more ?? '')?.[1] ?? '#', o.shapes[0], { w: { root: o } }]);
   const x = [], y = [];
   for (const t of tiles) { const m = t.tiles; x.push(m.left, m.left + (m.rows[0]?.length ?? 0) * cell); y.push(m.top, m.top - up * m.rows.length * cell); }
   for (const [, s] of solid) { x.push(s.min[0], s.max[0]); y.push(s.min[1], s.max[1]); }
@@ -126,7 +126,7 @@ function map2d(level, kinds, letters) {
   for (const [c, s] of things) fill(s, c);
   const used = [...new Set([...solid, ...things].map(([c]) => c))];
   const rule = Array.from({ length: w }, (_, i) => (i % 10 === 0 ? '|' : ' ')).join(''), nums = Array.from({ length: Math.ceil(w / 10) }, (_, i) => String(num(left + i * 10 * step)).padEnd(10)).join('');
-  return [`One character is ${num(step)} wide.${far.length ? ` Too big to draw: ${far.join('; ')}.` : ''} ${tiles.length ? `Tiles: ${kindsOf.join('; ')}. # solid, ~ not solid, % solid but invisible.` : ''} Letters: ${used.filter((c) => c !== '#').map((c) => `${c} ${[...letters].find(([, l]) => l === c)[0].replace(/ \(.*/, '')}`).join(', ')}.`, '', '```', `        ${nums}`, `        ${rule}`, ...grid.map((r, j) => `${String(num(top - up * j * step)).padStart(7)} ${r.join('')}`), '```'];
+  return [`One character is ${num(step)} wide.${far.length ? ` Too big to draw: ${far.join('; ')}.` : ''} ${tiles.length ? `Tiles: ${kindsOf.join('; ')}. # solid, ~ not solid, % solid but invisible.` : ''} Letters: ${objects.some((o) => /^tile/.test(o.more ?? '')) ? 'What is solid is drawn with the letter it has in the game\'s own map. ' : ''}${used.filter((c) => [...letters.values()].includes(c)).map((c) => `${c} ${[...letters].find(([, l]) => l === c)[0].replace(/ \(.*/, '')}`).join(', ')}.`, '', '```', `        ${nums}`, `        ${rule}`, ...grid.map((r, j) => `${String(num(top - up * j * step)).padStart(7)} ${r.join('')}`), '```'];
 }
 
 // How much the picture of something is bigger or smaller than what is solid about it, if it is.

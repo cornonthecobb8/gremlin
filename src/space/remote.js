@@ -114,7 +114,7 @@ export function remoteDriver(link, { level, name }) {
     info: {
       level, name, tps: info.tps, flat: info.flat, actions: names, moves: indexActions(names), radius: info.radius, height: info.height, bottom: info.bottom, round: info.round,
       goal: info.goal, boxes: boxes.map((b) => ({ ...b, solid: b.exact !== false })), things: info.things.filter((q) => q.use !== 'enemy'), start: convert(begin, begin, 0), sees: info.sees, player: info.player,
-      marks: info.marks ?? [], fullHealth: info.maxHealth ?? null, scene: info.level,
+      marks: info.marks ?? [], fullHealth: info.maxHealth ?? null, scene: info.level, unit: info.unit ?? 1,
     },
     loose,
     async run(id, actions, { rest = 0, save, film, looks } = {}) {

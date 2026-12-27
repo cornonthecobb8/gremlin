@@ -115,7 +115,15 @@ Every finding is played again from the very start of the level. If it does not h
 
 Finding problems you planted yourself is easy, so AI agents that had not seen the checks each hid 10 problems in a new game.
 
-**Review by an AI:** in the first test, on a Unity game, all **10 of 10** were found, with no false alarms. One caution: that review was done by the AI that built Gremlin, which knew this kind of test, but not this game or its answers. Tests with other AIs are under way.
+**Review by an AI.** The reviewers only got the game, Gremlin and `docs/REVIEW.md`. They were not told that anything was hidden.
+
+| Game | Found | False alarms | Reviewer |
+| --- | --- | --- | --- |
+| Web page (JavaScript) | 10 of 10 | 0 | a fresh AI, in 14 minutes |
+| Godot, 3D | 10 of 10, and 2 real bugs that nobody had planted | 0 | a fresh AI, in 54 minutes |
+| Unity, 2D | 10 of 10 | 0 | the AI that built Gremlin, before it saw the answers |
+
+Two cautions: the automatic test had been improved on the first two games before, and all hidden problems were made by the same kind of AI that reviewed them. Problems that real people make may be harder.
 
 **Automatic test only.** These are the scores of the first test of each game, before anything was fixed because of it:
 

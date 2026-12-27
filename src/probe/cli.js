@@ -39,7 +39,7 @@ export async function look(game, { level, out = 'review' }) {
 export async function trial(game, file, { out }) {
   if (!file) throw new Error('Which experiments? Example: gremlin try my-game/gremlin.json experiments.mjs');
   const claims = await tryOut(game, file);
-  if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, 'claims.json'), JSON.stringify(claims, null, 2)); }
-  console.log(`\n${claims.filter((c) => c.proof).length} proven, ${claims.filter((c) => c.proof === false).length} not seen, ${claims.filter((c) => c.error).length} broken experiments`);
+  if (out) { fs.mkdirSync(out, { recursive: true }); fs.writeFileSync(path.join(out, `claims-${path.basename(file).replace(/\.\w+$/, '')}.json`), JSON.stringify(claims, null, 2)); }
+  console.log(`\n${claims.filter((c) => c.proof).length} proven, ${claims.filter((c) => c.proof === false).length} not seen, ${claims.filter((c) => c.proof === null && !c.error).length} measured, ${claims.filter((c) => c.error).length} broken experiments`);
   return claims.some((c) => c.error) ? 2 : 0;
 }

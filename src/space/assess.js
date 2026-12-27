@@ -387,7 +387,7 @@ export async function assess(x, seed, { first } = {}) {
       add('hard-start', 'medium', 'The first level already has a very hard jump', `Getting from ${place(e.from)} to ${place(e.to)} worked ${pct(e.ease)} of the time with normal human timing errors, even using the easiest way Gremlin found. ${w.late ? `It only works when the player has already run past the edge before pressing jump, and there are just ${w.seconds.toFixed(2)} seconds to do that.` : `There are just ${w.seconds.toFixed(2)} seconds in which pressing jump works.`} People are still learning the controls here.`, { from: e.best.spot, actions: e.best.actions }, { success: e.ease, seconds: w.seconds, late: w.late });
       break;
     }
-    for (const e of hard) add('unfair-jump', 'medium', 'A jump on $L needs near-perfect timing', `Getting from ${place(e.from)} to ${place(e.to)} worked ${pct(e.ease)} of the time with normal human timing errors, even using the easiest way Gremlin found. The level cannot be finished more easily another way.`, { from: e.best.spot, actions: e.best.actions }, { success: e.ease });
+    for (const e of hard) add('unfair-jump', 'medium', 'A jump on $L needs near-perfect timing', `Getting from ${place(e.from)} to ${place(e.to)} worked ${pct(e.ease)} of the time with normal human timing errors, even using the easiest way Gremlin found. The level cannot be finished more easily another way.`, { from: e.best.spot, actions: e.best.actions }, { success: e.ease, to: box(e.to) && { x: box(e.to).x, y: box(e.to).y + box(e.to).h, z: box(e.to).z, w: box(e.to).w, d: box(e.to).d } });
   }
   if (s.noKeyWin && x.nodes.size) add('skip', 'medium', `You can finish $L without the ${s.noKeyWin.skipped}`, `The level has a ${s.noKeyWin.skipped}, but Gremlin reached the goal without ever ${s.noKeyWin.skipped === 'key' ? 'picking it up' : 'using it'}.`, s.noKeyWin);
   // Fans and updrafts hold the player up on purpose, also when no button is pressed, but only in one place.
@@ -421,7 +421,7 @@ export async function assess(x, seed, { first } = {}) {
     route,
     findings: found,
     summary: {
-      level, name: name ?? '', won: !!s.won, seconds: s.won ? s.won.ticks / tps : null, spots: x.cells, moves: x.used + used,
+      level, name: name ?? '', unit: info.unit ?? 1, flat: !!info.flat, won: !!s.won, seconds: s.won ? s.won.ticks / tps : null, spots: x.cells, moves: x.used + used,
       coins: `${x.gotCoins.size}/${x.coins.size}`, chance: route.length ? route.reduce((p, e) => p * e.ease, 1) : null,
       jumps: route.map((e) => ({ from: place(e.from), to: place(e.to), success: e.ease })),
       ...(info.sees && { reads: { player: info.player, goal: info.goal && at(info.goal), health: null, score: null, ...Object.fromEntries(info.sees.map((s) => s.split(/: (.*)/s).slice(0, 2))), items: x.coins.size, keys: info.things.filter((q) => q.use === 'key').length } }),

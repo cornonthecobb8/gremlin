@@ -34,7 +34,7 @@ export class Survey {
     // Every frame lasts exactly as long as the others, down to the last bit, no matter how late it is. Otherwise the
     // same jump works at one moment and fails at another. A bit too long, so that a game with steps of 1/60 s takes one.
     const ms = Math.ceil(1000 / fps * 1024) / 1024;
-    Object.assign(this, { page, setup, tps, per: Math.max(1, Math.round(fps / tps)), ms }); page.S.held = [];
+    Object.assign(this, { page, setup, tps, per: fps / tps, ms }); page.S.held = []; page.S.due = 0;
   }
 
   // ---- playing ----
@@ -44,7 +44,7 @@ export class Survey {
     for (const k of names) if (!S.held.includes(k)) this.page.key(true, keyOf(k));
     S.held = [...names];
   }
-  async tick(n = 1) { const { page } = this; for (let i = 0; i < n; i++) for (let k = 0; k < this.per; k++) { page.frame(this.ms); if (page.waiting.count !== (page.waiting.normal ?? 0)) await page.settled(); } }
+  async tick(n = 1) { const { page } = this; for (let i = 0; i < n; i++) for (page.S.due += this.per; page.S.due > 1 - 1e-6; page.S.due -= 1) { page.frame(this.ms); if (page.waiting.count !== (page.waiting.normal ?? 0)) await page.settled(); } }
   save() { return this.page.memory.save(); }
   load(s) { this.page.memory.load(s); }
   async attempt(from, f) { this.load(from); const r = await f(); this.load(from); return r; }

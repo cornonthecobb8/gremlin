@@ -11,7 +11,7 @@ const pct = (x) => `${Math.round(x * 100)}%`;
 const pack = (a) => { const out = []; for (const x of a) { if (out.at(-1)?.[0] === x) out.at(-1)[1]++; else out.push([x, 1]); } return out.map(([x, n]) => `${x}*${n}`).join(' '); };
 export const unpack = (s) => s.split(' ').flatMap((p) => { const [a, n] = p.split('*').map(Number); return Array(n).fill(a); });
 // These come from one rule of the game, so say them once instead of once per level.
-const GLOBAL = { 'double-death': (f) => `Dying once costs ${f.evidence.lives[0] - f.evidence.lives[1]} lives`, 'stale-text': () => 'A number on the screen is wrong', 'leftover-restart': () => 'Starting over does not put everything back', 'no-carry': () => 'Moving platforms do not carry the player', 'sticky-wall': () => 'The player sticks to walls', 'endless-dash': () => 'The player can fly by using a button again and again', 'old-checkpoint': () => 'A checkpoint still counts in the next level', 'old-checkpoint-restart': () => 'Checkpoints still count after starting over', 'goal-twice': () => 'Touching the goal twice can skip a level', 'keeps-moving': () => 'Something keeps pushing the player', 'weak-spring': () => 'Springs are weaker when you jump onto them', 'diagonal-speed': (f) => f.title, 'score-farm': () => 'Coins can be collected again after dying', 'multi-hit': () => 'One touch can take several hits', 'uneven-speed': (f) => f.title, 'frame-rate': (f) => f.title, 'endless-jump': () => 'The player can keep jumping in the air', immune: () => 'After one hit, nothing hurts the player any more', 'free-death': () => 'Dying does not cost a life', 'no-game-over': () => 'Running out of lives does not end the game', 'too-much-health': () => 'Health can go over the maximum' };
+const GLOBAL = { 'turn-stops': () => 'Turning around quickly stops the player', 'pause-leak': () => 'Pausing does not stop everything', 'double-death': (f) => `Dying once costs ${f.evidence.lives[0] - f.evidence.lives[1]} lives`, 'stale-text': () => 'A number on the screen is wrong', 'leftover-restart': () => 'Starting over does not put everything back', 'no-carry': () => 'Moving platforms do not carry the player', 'sticky-wall': () => 'The player sticks to walls', 'endless-dash': () => 'The player can fly by using a button again and again', 'old-checkpoint': () => 'A checkpoint still counts in the next level', 'old-checkpoint-restart': () => 'Checkpoints still count after starting over', 'goal-twice': () => 'Touching the goal twice can skip a level', 'keeps-moving': () => 'Something keeps pushing the player', 'weak-spring': () => 'Springs are weaker when you jump onto them', 'diagonal-speed': (f) => f.title, 'score-farm': () => 'Coins can be collected again after dying', 'multi-hit': () => 'One touch can take several hits', 'uneven-speed': (f) => f.title, 'frame-rate': (f) => f.title, 'endless-jump': () => 'The player can keep jumping in the air', immune: () => 'After one hit, nothing hurts the player any more', 'free-death': () => 'Dying does not cost a life', 'no-game-over': () => 'Running out of lives does not end the game', 'too-much-health': () => 'Health can go over the maximum' };
 
 // `game` is a JavaScript game, or a game in another engine (see engines/index.js).
 export async function testSpace(game, file, opts) {
@@ -59,12 +59,20 @@ export async function testSpace(game, file, opts) {
 
 const whatOf = (f) => f.detail.replace(/ It happened in \d+ attempts?\.$/, '');
 
+// Gremlin thinks in meters with y up. In the report, places are the game's own coordinates, as in its code and editor.
+export function ownPlaces(text, { unit = 1, down = false } = {}) {
+  if (unit === 1 && !down) return text;
+  const n = (v, digits) => { const x = Number(v) * unit; return x.toFixed(unit >= 5 ? 0 : digits).replace(/^-(0(\.0+)?)$/, '$1'); }, digits = (v) => /\.(\d+)/.exec(v)?.[1].length ?? 0;
+  return text.replace(/\bx (-?\d+(?:\.\d+)?), y (-?\d+(?:\.\d+)?)(?:, z (-?\d+(?:\.\d+)?))?/g, (_, x, y, z) => `x ${n(x, digits(x))}, y ${n(down ? -y : y, digits(y))}${z === undefined || down ? '' : `, z ${n(z, digits(z))}`}`);
+}
+
 // Writes the report. `left`: the levels that are still being tested.
 function save(game, opts, results, { failed, t0, left = [] }) {
   const levels = opts.level ? [opts.level] : game.levels, sorted = [...results].sort((a, b) => levels.indexOf(a.summary.level) - levels.indexOf(b.summary.level));
   const findings = [];
   const sticky = sorted.some((r) => r.findings.some((f) => f.type === 'sticky-wall'));
-  for (const [f, clip] of sorted.flatMap((r) => r.findings.map((f, i) => [{ ...f }, r.clips[i]]))) {
+  const own = (r, text) => ownPlaces(text, { unit: r.summary.unit, down: game.engine === 'web' || (game.engine === 'godot' && r.summary.flat) });
+  for (const [f, clip] of sorted.flatMap((r) => r.findings.map((f, i) => [{ ...f, title: own(r, f.title), detail: own(r, f.detail) }, r.clips[i]]))) {
     if (sticky && f.type === 'hover') continue; // hanging on a wall is one problem, not two
     const same = f.type === 'script-error' ? findings.find((x) => x.type === f.type && whatOf(x) === whatOf(f)) : GLOBAL[f.type] ? findings.find((x) => x.type === f.type) : f.evidence.kind && findings.find((x) => x.type === f.type && x.evidence.kind === f.evidence.kind);
     if (same) { if (!same.level.split(', ').includes(f.level)) same.level += `, ${f.level}`; if (f.type === 'script-error') { same.title = 'The game reports an error on several levels'; same.detail = whatOf(same); } if (f.type === 'dead-checkpoint') same.title = 'Several checkpoints do not work'; continue; }
@@ -77,7 +85,7 @@ function save(game, opts, results, { failed, t0, left = [] }) {
   findings.forEach((f, i) => { f.id = i + 1; f.start = String(f.level).split(', ')[0]; });
 
   const report = { meta: { game: game.name, space: '3d', seed: opts.seed, moves: sorted.reduce((s, r) => s + r.summary.moves, 0), seconds: ((Date.now() - t0) / 1000).toFixed(1), ...(left.length && { unfinished: left }) },
-    findings: findings.map(({ actions, where, clip, ...f }) => ({ ...f, replay: { level: f.start, ticks: actions.length, actions: pack(actions) } })), summary: sorted.map(({ summary: { path: p, win, fall, ...s } }) => s), failed: failed.map(({ level, message }) => ({ level, message })) };
+    findings: findings.map(({ actions, where, clip, ...f }) => ({ ...f, replay: { level: f.start, ticks: actions.length, actions: pack(actions) } })), summary: sorted.map((r) => { const { path: p, win, fall, ...s } = r.summary; return s.reads?.goal ? { ...s, reads: { ...s.reads, goal: own(r, s.reads.goal) } } : s; }), failed: failed.map(({ level, message }) => ({ level, message })) };
   fs.mkdirSync(opts.out, { recursive: true });
   fs.writeFileSync(path.join(opts.out, 'report.json'), JSON.stringify(report, null, 2));
   fs.writeFileSync(path.join(opts.out, 'report.html'), page(report, findings));

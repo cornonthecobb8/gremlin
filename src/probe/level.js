@@ -63,6 +63,11 @@ export async function openLevel(game, name, { fps } = {}) {
       // Put the player's feet somewhere: coordinates of the game itself, or the name of an object with an offset.
       place(where, dx = 0, dy = 0, dz = 0) { const p = typeof where === 'string' ? spot(where) : where; return change({ place: [p[0] + dx, p[1] + dy, ...(p.length > 2 ? [p[2] + dz] : [])] }); },
       set(values) { return change({ set: values }); },
+      // On top of something that may have moved since the level began, such as a lift.
+      async on(n, dx = 0, dy = 0, dz = 0) {
+        const o = named(n, await this.describe()), s = o.shapes?.find((q) => !q.off);
+        return change({ place: s ? [(s.min[0] + s.max[0]) / 2 + dx, (down ? s.min[1] : s.max[1]) + (down ? -0.03 : 0.03) * unit + dy, (s.min[2] + s.max[2]) / 2 + dz] : [o.at[0] + dx, o.at[1] + dy, (o.at[2] ?? 0) + dz] });
+      },
       call(...what) { return change({ call: what }); },
       async describe() { return (await play([...path, [[], 1, false]], pokes, {}, { describe: true })).described; },
     };
@@ -74,11 +79,12 @@ export async function openLevel(game, name, { fps } = {}) {
     // Some rows to look at.
     table(every = 0.25, ...columns) { const n = Math.max(1, Math.round(every * tps)); return r.ticks.filter((_, i) => i % n === 0 || i === r.ticks.length - 1).map((t) => `${t.s.toFixed(2)}s at ${t.at?.map((v) => v.toFixed(2)).join(', ') ?? 'nowhere'}  health ${t.health} lives ${t.lives} score ${t.score}${t.loads ? ` ${t.scene} (load ${t.loads})` : ''}${t.timeScale !== 1 && t.timeScale !== undefined ? ` timeScale ${t.timeScale}` : ''}${columns.map((c) => `  ${c} ${JSON.stringify(t[c])}`).join('')}`).join('\n'); },
   });
-  const spot = (n) => {
+  const named = (n, seen) => {
     const hits = seen.filter((o) => o.path === n), all = hits.length ? hits : seen.filter((o) => o.name === n), some = all.length ? all : seen.filter((o) => o.path.toLowerCase().includes(n.toLowerCase()));
     if (!some.length) throw new Error(`There is no object called "${n}" in level ${name}. Some that are there: ${seen.slice(0, 400).map((o) => o.path).filter((p) => !p.startsWith('solid ')).sort(() => 0).slice(0, 25).join(', ')}`);
-    return some[0].at;
+    return some[0];
   };
+  const spot = (n) => named(n, seen).at;
 
   // Where can a player get to? Gremlin explores the level by itself, and remembers how it got to every spot.
   async function wander(ticks) {
@@ -87,7 +93,7 @@ export async function openLevel(game, name, { fps } = {}) {
     const spots = (x.all ?? [x]).flatMap((y) => y.spots.map((s) => ({ at: raw(s), path: () => path({ from: s.parent, actions: s.actions }), length: s.tick })));
     for (const y of x.all ?? [x]) y.d.close?.();
     const items = info.things.filter((t) => t.use === 'score');
-    return { spots, moves: x.used, finished: x.seen.won ? path(x.seen.won) : null, missed: items.filter((t) => !x.gotCoins.has(t.id)).map((t) => ({ kind: t.kind, at: raw(t) })), items: items.length };
+    return { spots, moves: x.used, finished: x.seen.won ? { seconds: round(path(x.seen.won).reduce((n, s) => n + s[1], 0) / tps), buttons: path(x.seen.won).map(([b, n, fresh]) => `${b.join('+') || 'wait'}${fresh && b.length ? '!' : ''} ${n}t`).join(', ') } : null, missed: items.filter((t) => !x.gotCoins.has(t.id)).map((t) => ({ kind: t.kind, at: raw(t) })), items: items.length };
   }
 
   const start = moment([], []);
@@ -95,7 +101,7 @@ export async function openLevel(game, name, { fps } = {}) {
   seen = first.described ?? [];
   unit = first.unit ?? 1;
   return {
-    name, info, tps, unit, down, flat: !!info.flat, objects: seen, start, close: d.close,
+    closest: null, name, info, tps, unit, down, flat: !!info.flat, objects: seen, start, close: d.close,
     find: (text) => seen.filter((o) => o.path.toLowerCase().includes(String(text).toLowerCase())),
     place: (...a) => start.place(...a),
     // Lets Gremlin explore the level by itself: { spots, items, missed, finished }. `missed` are the items it never got.
@@ -108,6 +114,8 @@ export async function openLevel(game, name, { fps } = {}) {
         const m = moment(s[1].path(), []), r = await m.play('wait 1t');
         if (r.last?.at && Math.hypot(r.last.at[0] - s[1].at[0], r.last.at[1] - s[1].at[1]) < unit) return m;
       }
+      const best = spots.reduce((a, b) => (!a || far(b) < far(a) ? b : a), null); // so you can see how close it came
+      this.closest = best && { at: best.at, distance: round(far(best)), moves: map.moves };
       return null;
     },
   };

@@ -374,6 +374,8 @@ function poke({ place, set, call }) {
 function describe() {
   const out = [], put = (path, name, at, rest) => out.push({ path, name, at: [...at.map((q) => plainly(q)), 0], ...rest }), box = (e) => ({ min: [plainly(X0(e.x)), plainly(Y0(e.y + e.h)), 0], max: [plainly(X0(e.x + e.w)), plainly(Y0(e.y)), 0] });
   for (const e of G.boxes) { const b = box(e); put(`solid ${e.id}`, `solid ${e.kind}`, [b.min[0], b.min[1]], { shapes: [{ type: e.b.soft ? 'one way' : 'solid', ...b }], more: `${e.b.group.trim()}${e.moving ? ', moves' : ''}` }); }
+  // Dangers and the like that are only part of the map, such as a row of spikes.
+  for (const e of G.marks) if (!e.moving) put(`map: ${e.kind} ${e.id}`, `${e.kind} (${e.use})`, [box(e).min[0], box(e).min[1]], { shapes: [{ type: 'from the map', trigger: true, ...box(e) }] });
   const me = w.me(), f = w.feet();
   for (const q of v.bodies().slice(0, 1500)) {
     const p = q.o === me ? null : [q.o.x ?? q.o.pos?.x ?? q.o.position?.x, q.o.y ?? q.o.pos?.y ?? q.o.position?.y], size = sizeOf(q.o), values = Object.fromEntries(Object.entries(q.o).filter(([k, x]) => !['x', 'y'].includes(k) && typeof x !== 'function').map(([k, x]) => [k, plainly(x, 1)]));
@@ -486,7 +488,7 @@ try {
   await openLevel(Number(/\d+$/.exec(setup.scene)?.[0] ?? 1));
   home = own;
   const f = w.feet(), info = {
-    tps, flat: true, round: false, radius: round(w.body[0] / 2 / U), height: round(w.body[1] / U), goal: null, level: setup.scene, player: v.player.path, maxHealth: read.max ?? null,
+    tps, flat: true, unit: U, round: false, radius: round(w.body[0] / 2 / U), height: round(w.body[1] / U), goal: null, level: setup.scene, player: v.player.path, maxHealth: read.max ?? null,
     boxes: G.boxes.map((e) => ({ id: e.id, key: `${e.b.group.trim()} ${e.id}`, kind: e.kind, exact: !e.b.soft && !(e.b.cell && e.kind === 'door'), thin: !!e.b.thin, moving: e.moving, solid: true, x: e.x, y: e.y, z: e.z, w: e.w, h: e.h, d: e.d })),
     things: G.things.map((e) => ({ id: e.id, use: e.use, kind: e.kind, x: round(X(e.start[0] + e.start[2] / 2)), y: round(Y(e.start[1] + e.start[3] / 2)), z: 0 })),
     marks: G.marks.map((e) => ({ id: e.id, use: e.use, kind: e.kind, moving: e.moving, x: e.x, y: e.y, z: e.z, w: e.w, h: e.h, d: e.d })),

@@ -15,7 +15,7 @@ This works for Godot, Unity and web games. In all commands, `<game>` is a `greml
 7. **Read the report of step 3.** Check with an experiment what you do not trust. Its findings and yours together are the result.
 8. **Go over the code and levels once more** with fresh eyes. What did you assume without checking? Which script, object or number have you said nothing about?
 
-Report what you proved, and for each one: what the player notices, the cause (file and line, or object and setting), and how you proved it. List suspicions that you could not prove separately.
+`--out` keeps the result of every experiment file. Report what you proved, and for each one: what the player notices, the cause (file and line, or object and setting), and how you proved it. List suspicions that you could not prove separately.
 
 ## Questions about the code
 
@@ -51,10 +51,10 @@ Work out how high and how far the player can jump from the numbers in the player
 
 ## Experiments
 
-An experiment file exports one function. `claim(title, experiment)` runs an experiment and prints whether it was proven. Return `true` if you saw the problem. Use `note(...)` for what you measured, so you can judge the result yourself.
+An experiment file exports one function. `claim(title, experiment)` runs an experiment and prints whether it was proven. Return `true` if you saw the problem, and `false` if you did not. Use `note(...)` for what you measured, so you can judge the result yourself. `measure(title, experiment)` only measures, and says nothing about right or wrong.
 
 ```js
-export default async ({ level, claim }) => {
+export default async ({ level, claim, measure }) => {
   await claim('Restarting from the pause menu leaves the game frozen', async (note) => {
     const L = await level(1);
     const r = await L.start.play('right 0.5, p 0.1, wait 0.3, r 0.1, wait 1, right 1');
@@ -73,14 +73,14 @@ export default async ({ level, claim }) => {
 
 An experiment always plays from the start of the level, and takes about a second. Several `claim`s in one file are fine.
 
-**The level** (`await level(1)`; `await level(1, { fps: 144 })` draws more pictures per second than it does physics steps, to see what a faster screen changes):
+**The level** (`await level(1)`; `await level(1, { fps: 144 })` draws 144 pictures per second instead of one per physics step, to see what another screen changes):
 
 | | |
 |---|---|
 | `L.start` | the moment the level begins |
 | `L.place(where, dx, dy, dz)` | the player's feet put at coordinates `[x, y]` or `[x, y, z]`, or at an object by its name or path, plus an offset |
-| `await L.reach(where)` | a moment near an object or place that a player can really get to, or `null`. Gremlin explores the level first, which takes longer. `{ near: 3, moves: 500000 }` searches wider or longer. |
-| `await L.explore(moves)` | `{ spots, items, missed, finished }`: where a player can stand, and the items Gremlin never got |
+| `await L.reach(where, { near, moves })` | a moment near an object or place that a player can really get to, or `null`. Gremlin explores the level first, which takes longer. `near` is how far away is still fine, in the game's own units (2 meters if you leave it out). `moves` is how long to search (200000). After `null`, `L.closest` says how close it came. |
+| `await L.explore(moves)` | `{ spots, items, missed, finished }`: where a player can stand, the items Gremlin never got, and the fastest way to finish as `{ seconds, buttons }` |
 | `L.objects`, `L.find('heart')` | the objects, as in `look.md`: `path`, `at`, `shapes`, `scripts` |
 
 **A moment** (`L.start`, what `place` and `reach` give, and `r.end`):
@@ -89,11 +89,12 @@ An experiment always plays from the start of the level, and takes about a second
 |---|---|
 | `await m.play('right 0.5, right+jump 0.3, wait 1', { watch })` | plays on from there. Buttons, then seconds, or physics steps such as `5t`. |
 | `m.place(...)`, `m.set({ 'GameManager.Instance.Lives': 1 })`, `m.call('PlayerHealth.Kill()')` | the same moment with something changed on purpose |
+| `await m.on('Platforms/Lift')` | the player put on top of something, where it is at that moment |
 | `await m.describe()` | all objects at that moment |
 
 Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the game: `p`, `r`, `e`, `return`, `escape` in Unity; input actions such as `pause`, or `key:P`, in Godot; `p`, `Enter`, `Escape` in web games. A button that is named in two parts in a row stays down. Put `wait 0.1` in between, or write `jump!`, to press it again.
 
-**What you get back:** `r.ticks` (every physics step: `s` seconds, `at` the feet, `health`, `lives`, `score`, `scene`, `loads`, `timeScale` and what you watch), `r.last`, `r.errors` (`message`, `where`), `r.end` (the moment to go on from), `r.changes('health')` (when a value changed), `r.table(0.25, 'name')` (rows to look at). It goes on when another level is loaded, so you can finish a level and see what happens in the next one: `loads` counts how often a level was loaded.
+**What you get back:** `r.ticks` (every physics step: `s` seconds, `at` the feet, `health`, `lives`, `score`, `scene`, `loads`, `timeScale` and what you watch), `r.last`, `r.errors` (`message`, `where`), `r.end` (the moment to go on from), `r.changes('health')` (when a value changed), `r.table(0.25, 'name')` (rows to look at). It goes on when another level is loaded, so you can finish a level and see what happens in the next one: `loads` counts how often a level was loaded. If a screen in between waits for a button, Gremlin presses it in web games. In Godot and Unity you press it yourself.
 
 **What you can watch, set and call:**
 
@@ -103,7 +104,7 @@ Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the g
 | Godot | `@Platforms/Lift@.position.y`, `@Door@.is_open` | `player.velocity.y`, `scene.time_left`, `GameState.lives` (an autoload), any expression |
 | Web | `level.platforms[2].x` | `lives`, `player.vy`, any expression |
 
-Coordinates are always the game's own, as in `look.md`. In Godot 2D and web games, y goes down.
+Coordinates are always the game's own, as in `look.md` and the test report. In Godot 2D and web games, y goes down. Distances in the test report are in meters: `L.unit` says how many of the game's units that is.
 
 **Good experiments**
 

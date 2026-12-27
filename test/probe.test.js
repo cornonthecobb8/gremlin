@@ -9,6 +9,7 @@ import { findUnity } from '../src/engines/unity/launch.js';
 import { brief } from '../src/probe/brief.js';
 import { openLevel, readButtons } from '../src/probe/level.js';
 import { tryOut } from '../src/probe/run.js';
+import { ownPlaces } from '../src/space/cli.js';
 import { gremlin, tempDir } from './helpers.js';
 
 const tmp = tempDir(test);
@@ -31,16 +32,26 @@ test('the summary says what is odd about a thing', () => {
 
 test('an experiment that breaks does not stop the others', async () => {
   const file = path.join(tmp, 'mixed.mjs');
-  fs.writeFileSync(file, `export default async ({ level, claim }) => {
+  fs.writeFileSync(file, `export default async ({ level, claim, measure }) => {
     await claim('broken', async () => { const L = await level(1); await L.start.play('sideways'); });
     await claim('wrong name', async () => { const L = await level(1); L.place('Nothing'); });
     await claim('true', async (note) => { const L = await level(1), r = await L.start.play('right 0.5'); note(r.table(0.1)); return r.last.at[0] > r.ticks[0].at[0] + 20; });
     await claim('false', () => false);
+    await measure('how far', async (note) => { const L = await level(1), r = await L.start.play('right 0.2'); note(r.last.at); });
+    await claim('on something', async () => { const L = await level(1), m = await L.start.after('wait 0.2').on('solid 1'), r = await m.play('wait 0.5'), top = L.find('solid 1')[0].shapes[0].min[1]; return Math.abs(r.last.at[1] - top) < 2; });
+    const fast = await level(1, { fps: 144 }), r = await fast.start.play('wait 2', { watch: { clock: 'clock' } });
+    await claim('two seconds are two seconds on another screen', () => Math.abs(r.last.clock - r.ticks[0].clock - 2) < 0.05);
   };`);
   const said = [], claims = await tryOut(loadSetup('games/web-hop'), file, { log: (t) => said.push(t) });
-  assert.deepEqual(claims.map((c) => c.proof), [null, null, true, false]);
+  assert.deepEqual(claims.map((c) => c.proof), [null, null, true, false, null, true, true], said.join('\n'));
   assert.match(claims[0].error, /not like/); assert.match(claims[1].error, /no object called/);
-  assert.match(said[2], /^PROVEN/);
+  assert.match(said[2], /^PROVEN/); assert.match(said[4], /^MEASURED/);
+});
+
+test('places in a report are the coordinates of the game', () => {
+  assert.equal(ownPlaces('The flame around x 10.5, y -2.0, z 0.0 hurts, near x 1, y 2, z 0.', { unit: 32, down: true }), 'The flame around x 336, y 64 hurts, near x 32, y -64.');
+  assert.equal(ownPlaces('at x 1.0, y 2.0, z -3.0', { unit: 2 }), 'at x 2.0, y 4.0, z -6.0');
+  assert.equal(ownPlaces('at x 1.0, y 2.0, z -3.0', { unit: 1 }), 'at x 1.0, y 2.0, z -3.0');
 });
 
 // The same things have to work in every engine.

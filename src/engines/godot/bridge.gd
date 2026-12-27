@@ -1411,7 +1411,7 @@ func _physics_process(_delta: float) -> bool:
 		var low := INF
 		for b in boxes: low = minf(low, b.y)
 		var errors: Array = log_catcher.take()
-		say({ "info": { "tps": Engine.physics_ticks_per_second, "flat": is2d, "round": is_round, "radius": minf(size.x, size.z if not is2d else size.x) / 2, "height": size.y, "bottom": low - 12, "goal": g, "boxes": boxes, "things": list, "marks": marks, "maxHealth": most_health,
+		say({ "info": { "tps": Engine.physics_ticks_per_second, "flat": is2d, "unit": unit, "round": is_round, "radius": minf(size.x, size.z if not is2d else size.x) / 2, "height": size.y, "bottom": low - 12, "goal": g, "boxes": boxes, "things": list, "marks": marks, "maxHealth": most_health,
 			"start": look(), "level": level_path, "player": str(scene.get_path_to(player)), "sees": exprs.keys().map(func(k): return "%s: %s" % [k, "%s.%s" % [exprs[k][0].name, exprs[k][1]] if not exprs[k][0] is Expression else (setup[k] if setup.get(k) else setup.learned[k])]) }, "errors": errors })
 		phase = "idle"
 	while phase == "idle":

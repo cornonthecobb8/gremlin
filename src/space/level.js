@@ -32,6 +32,9 @@ export async function testLevel(open, { ticks, seed, together, order, fast, firs
       const near = (f, g) => f.where && g.where && Math.hypot(f.where.x - g.where.x, f.where.z - g.where.z) < 6 && Math.abs(f.where.y - g.where.y) < 2;
       findings.push(...more.found.filter((f) => f.type !== 'dead-end' || !findings.some((g) => g.type === 'trap' && near(f, g)))); summary.moves += more.used;
     }
+    // If people fail there because of a danger that they cannot see in time, then the jump itself is not the problem.
+    const unseen = findings.filter((f) => f.type === 'unseen-danger' && f.where), beside = ({ x: a, y: b, z: c }, t) => Math.abs(b - t.y) < 5 && Math.max(t.x - a, a - t.x - t.w) < 6 && Math.max(t.z - c, c - t.z - t.d) < 6;
+    for (const f of findings.filter((q) => q.type === 'unfair-jump' && q.evidence.to && unseen.some((u) => beside(u.where, q.evidence.to)))) findings.splice(findings.indexOf(f), 1);
     say('repeating every finding from the start');
     for (const f of findings) {
       // Play it again from the very start, with no snapshots. If it does not happen again, it is not reported.
