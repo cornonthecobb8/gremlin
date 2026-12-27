@@ -138,6 +138,13 @@ Any engine will do if it can run one step at a time without a window. Write a sm
 
 5. **`{ "do": "diary", "from": 0, "acts": [...], "stop": true, "follow": false }`** plays from the start and keeps going after the level is won or lost. Answer: `{ "ok": { "diary": [[tick, scene, loads, health, lives, score], ...], "ticks": 900, "errors": [] } }`, with one line each time something in it changes. `loads` counts how often a scene was loaded. With `stop`, end soon after another scene appears. With `follow`, take over the player of the next level when it appears, and add `steps`: `[[tick, x, y, z], ...]`. With `signs`, add `[[loads, [[name, text], ...]], ...]`: the texts and icons on the screen 45 ticks after each time a level is loaded.
 
-6. **`{ "do": "quit" }`** ends the program.
+6. **Experiments** (`look` and `try`, see [REVIEW.md](REVIEW.md)) are a `diary` with more in it. All coordinates in this part are the game's own, not meters.
+   - `"buttons": [["p"], ["d", "space"]]`: use this list instead of the one in the setup, for this job only
+   - `"pokes": [[30, { "place": [x, y, z], "set": { "Game.lives": 1 }, "call": ["die()"] }]]`: after tick 30, put the player's feet somewhere, change values, or call something. If that fails, add `"trouble": "why"` to the answer.
+   - `"watch": ["@feet", "@scene", "@timeScale", "player.speed"]`: add `"watched"` to the answer, with one list of values for every tick. A value that cannot be read is a text that begins with `??`.
+   - `"describe": true`: add `"described"` to the answer, a list of all objects at the end: `{ path, name, at, local, localTurn, player, tag, layer, off, turn, scale, body, more, text, signals, shapes: [{ type, trigger, off, min, max }], looks: [{ type, picture, color, off, min, max }], scripts: [{ script, values }], tiles: { left, top, cell, kinds, rows } }`. Leave out what an object does not have.
+   - Always add `"unit"`: how many of the game's units are one meter. Add the tick to each error: `["message", "file:line", 31]`.
+
+7. **`{ "do": "quit" }`** ends the program.
 
 To check whether the game plays the same on a faster screen, Gremlin also starts the program with more frames per second than ticks (`fps` in the Unity setup, `--fixed-fps` in Godot). An engine that can do this exports `fast` in its `launch.js`.
