@@ -122,12 +122,16 @@ export const mainLevel = (project) => [...read(path.join(project, 'ProjectSettin
 // Unity games are driven through the keyboard. Almost every one uses these keys.
 // Other keys that the scripts ask for, such as LeftShift, are pressed too.
 export function guessKeys(project) {
-  const keys = { left: 'a', right: 'd', up: 'w', down: 's', jump: 'space' }, count = new Map(), dir = path.join(project, 'Assets');
+  const keys = { left: 'a', right: 'd', up: 'w', down: 's', jump: 'space' }, count = new Map(), stops = [], dir = path.join(project, 'Assets');
   const usual = /^(a|d|w|s|space|(left|right|up|down)arrow|escape|return|keypad.*|tab|p|r|m|h|alpha\d|f\d+|backquote|backspace|delete|mouse\d|joystick.*|none|.*(alt|command|windows))$/i;
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true }) : []) {
     if (!f.endsWith('.cs') || /(^|[\\/])(Editor|Tests?|Plugins)[\\/]/.test(f)) continue;
-    for (const [, k] of read(path.join(dir, f)).matchAll(/\bKeyCode\.(\w+)/g)) if (!usual.test(k)) count.set(k.toLowerCase(), (count.get(k.toLowerCase()) ?? 0) + 1);
+    const text = read(path.join(dir, f));
+    // The script that stops time probably also reads the pause button.
+    if (/\btimeScale\s*=/.test(text)) stops.push(...text.matchAll(/\b(?:KeyCode\.(P|Escape)\b|\b(p|escape)Key\b)/g));
+    for (const [, k] of text.matchAll(/\bKeyCode\.(\w+)/g)) if (!usual.test(k)) count.set(k.toLowerCase(), (count.get(k.toLowerCase()) ?? 0) + 1);
   }
+  if (stops.length) keys.pause = (stops.find((m) => /^p$/i.test(m[1] ?? m[2])) ?? stops[0]).slice(1).find(Boolean).toLowerCase();
   const extra = [...count].sort((a, b) => b[1] - a[1]).map(([k]) => k).slice(0, 2);
   return extra.length ? { ...keys, extra } : keys;
 }

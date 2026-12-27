@@ -27,7 +27,7 @@ Gremlin works out the rest by looking at names. If something is wrong or missing
 | `project` | Folder of the project, if it is not where `gremlin.json` is |
 | `name` | Name for the report |
 | `levels` | Scenes to test, in order |
-| `keys` | Which buttons move the player: `left`, `right`, `up`, `down`, `jump`, and up to two others in `extra`, such as `["dash"]`. In Godot these are input actions, or keys written as `key:A`. In Unity they are keys, such as `a` or `space`. `pause` is only used to check that the game really stands still. It is guessed in Godot and web games, but in Unity you have to give it, such as `"escape"`. |
+| `keys` | Which buttons move the player: `left`, `right`, `up`, `down`, `jump`, and up to two others in `extra`, such as `["dash"]`. In Godot these are input actions, or keys written as `key:A`. In Unity they are keys, such as `a` or `space`. `pause` is only used to check that the game really stands still. Gremlin guesses it, or you can give it, such as `"escape"`. |
 | `player`, `goal` | Where they are in the scene: node path or group in Godot, object name, path or tag in Unity |
 | `health`, `score`, `lives` | Where the game keeps them |
 | `won`, `lost` | Something that is true when the level is won or lost. Without these, touching the goal or moving on to another level counts as winning. |

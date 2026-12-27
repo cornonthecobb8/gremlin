@@ -6,7 +6,7 @@ import path from 'node:path';
 import { buttonsFor, loadSetup } from '../src/engines/index.js';
 import { shareCopy, stateOf, withLock } from '../src/engines/lock.js';
 import { findGodot, guessKeys, ownScript } from '../src/engines/godot/launch.js';
-import { findUnity, ownCoroutines, sourceOf } from '../src/engines/unity/launch.js';
+import { findUnity, guessKeys as unityKeys, ownCoroutines, sourceOf } from '../src/engines/unity/launch.js';
 import { crosses } from '../src/space/fair.js';
 import { makeRng } from '../src/rng.js';
 import { check, gremlin, tempDir, types } from './helpers.js';
@@ -38,6 +38,14 @@ test('unity: errors name the file and the line', () => {
   const at = sourceOf('games/unity-hop'), text = fs.readFileSync('games/unity-hop/Assets/Scripts/GameManager.cs', 'utf8'), name = /void (\w+)\(/.exec(text), line = text.slice(0, name.index).split('\n').length;
   assert.equal(at(`GameManager.${name[1]} () (at <65b660cdb5bf485cac46672e51d5874e>:0)`), `${name[1]} in Assets/Scripts/GameManager.cs:${line}`);
   assert.equal(at('Elsewhere.Run () (at <65b660cdb5bf485cac46672e51d5874e>:0)'), 'Elsewhere.Run () (at <65b660cdb5bf485cac46672e51d5874e>:0)');
+});
+
+test('unity: buttons are guessed from the keys in the scripts', () => {
+  const project = (code) => { const dir = fs.mkdtempSync(path.join(tmp, 'u-')); fs.mkdirSync(path.join(dir, 'Assets')); fs.writeFileSync(path.join(dir, 'Assets', 'Game.cs'), code); return unityKeys(dir); };
+  assert.deepEqual(project('if (Input.GetKeyDown(KeyCode.LeftShift)) Dash();'), { left: 'a', right: 'd', up: 'w', down: 's', jump: 'space', extra: ['leftshift'] });
+  assert.equal(project('if (Input.GetKeyDown(KeyCode.P) || Input.GetKeyDown(KeyCode.Escape)) Time.timeScale = 0f;').pause, 'p');
+  assert.equal(project('if (Keyboard.current.escapeKey.wasPressedThisFrame) { Time.timeScale = 0; }').pause, 'escape');
+  assert.equal(project('if (Input.GetKeyDown(KeyCode.Escape)) Application.Quit();').pause, undefined);
 });
 
 test('unity: event methods that wait become coroutines Gremlin can follow', () => {
