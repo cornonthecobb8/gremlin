@@ -1,0 +1,285 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sky Steps</title><style>
+body{margin:0;background:#1a2129;color:#e8ece9;font:16px/1.5 system-ui,sans-serif}main{max-width:1000px;margin:auto;padding:20px 16px}h1{font-size:1.4rem;margin:0 0 8px}canvas{display:block;width:100%;border-radius:6px;margin:12px 0}
+select,button{font:inherit;color:inherit;background:#26303a;border:1px solid #4a5663;border-radius:6px;padding:6px 10px}p{margin:8px 0;color:#b7c1ca}#s{color:#e8ece9;min-height:1.5em}label{margin-right:12px}</style>
+<main><h1>Sky Steps</h1><label>Version <select id="ver"><option value="fixed">Fixed</option><option value="broken">With planted bugs</option></select></label><label>Level <select id="l"></select></label><button id="r">Restart (R)</button><canvas id="c" width="1000" height="560"></canvas><p id="s" aria-live="polite"></p>
+<p>Move: arrow keys or WASD. Jump: Space. Reach the yellow box. Blue platforms move, purple pads bounce you, and orange is lava. Your shadow shows where you will land.</p></main>
+<script>(()=>{// A small 3D platformer. 30 ticks = 1 second, distances in meters, y is up.
+// The world is made of boxes. State is one small plain object, so it is cheap to copy.
+
+const DIRS = { n: [0, -1], ne: [1, -1], e: [1, 0], se: [1, 1], s: [0, 1], sw: [-1, 1], w: [-1, 0], nw: [-1, -1] };
+const ACTIONS = ['wait', ...Object.keys(DIRS), 'jump', ...Object.keys(DIRS).map((d) => `${d}+jump`)];
+const INPUT = Object.fromEntries(ACTIONS.map((a) => { const [d, j] = a.split('+'); return [a, { dir: DIRS[d], jump: j === 'jump' || a === 'jump' }]; }));
+const TPS = 30, DT = 1 / TPS, R = 0.3, TALL = 1.2;
+const SKIN = 0.001; // a hair of space, so rounding never leaves the player touching a wall sideways
+
+function makePlatformer({ name, rules, levels }) {
+  const defs = {};
+  for (const [id, l] of Object.entries(levels)) {
+    defs[id] = {
+      ...l,
+      boxes: l.boxes.map(([kind, x, y, z, w, h, d, move], i) => ({ id: i + 1, kind, x, y, z, w, h, d, move })),
+      coins: l.coins.map(([x, y, z], i) => ({ id: `coin${i + 1}`, x, y, z })),
+      foes: (l.foes ?? []).map(([x, y, z, dx, dz, seconds], i) => ({ id: `foe${i + 1}`, x, y, z, dx, dz, period: seconds * TPS })),
+      points: l.checkpoints ?? [],
+    };
+  }
+
+  // Moving things are a function of time, so they need no state. Goes 0 to 1 and back.
+  const sway = (tick, period) => { const t = (tick % period) / period; return t < 0.5 ? t * 2 : 2 - t * 2; };
+  function place(b, tick) {
+    if (!b.move) return b;
+    const k = sway(tick, b.move[3] * TPS);
+    return { ...b, x: b.x + b.move[0] * k, y: b.y + b.move[1] * k, z: b.z + b.move[2] * k };
+  }
+  const foeAt = (f, tick) => { const k = sway(tick, f.period); return { x: f.x + f.dx * k, y: f.y, z: f.z + f.dz * k }; };
+  const isSolid = (s, b) => b.kind !== 'goal' && !(b.kind === 'door' && s.keys > 0);
+
+  function create({ level }) {
+    const d = defs[level];
+    if (!d) throw new Error(`No level "${level}". Levels: ${Object.keys(defs).join(', ')}`);
+    const [x, y, z] = d.start;
+    return { level, tick: 0, status: 'playing', events: [], score: 0, x, y, z, vx: 0, vy: 0, vz: 0, on: 0, air: 0, hp: 3, keys: 0, point: 0, safe: 0, taken: [], keyTaken: false };
+  }
+  const clone = (s) => ({ ...s, taken: s.taken.slice(), events: [] });
+
+  // Boxes touching the player at (x, y, z). The position is the middle of the feet.
+  const touches = (b, x, y, z) => x + R > b.x && x - R < b.x + b.w && z + R > b.z && z - R < b.z + b.d && y + TALL > b.y && y < b.y + b.h;
+  // The same, ignoring a sliver at the feet and head, so floors and ceilings do not count as walls.
+  const blocks = (b, x, y, z) => touches(b, x, y, z) && y + 0.05 < b.y + b.h && y + TALL - 0.05 > b.y;
+
+  function hurt(s, by, respawn) {
+    if (s.safe > 0 && !respawn) return;
+    s.hp--; s.safe = rules.safeTicks;
+    s.events.push({ type: 'damage', by, amount: 1 });
+    if (s.hp <= 0) { s.status = 'lost'; s.events.push({ type: 'lost', by }); return; }
+    if (!respawn) return;
+    const d = defs[s.level], p = s.point ? d.points[s.point - 1].back : d.start;
+    [s.x, s.y, s.z] = p; s.vx = s.vy = s.vz = 0; s.on = 0;
+    if (rules.coinsComeBack) s.taken = [];
+    s.events.push({ type: 'respawn', at: s.point });
+  }
+
+  function step(s, action) {
+    s.events = [];
+    if (s.status !== 'playing') return s;
+    s.tick++;
+    if (s.safe > 0) s.safe--;
+    const d = defs[s.level], { dir, jump } = INPUT[action], boxes = d.boxes;
+    const near = [];
+    for (const b of boxes) {
+      if (!b.move && (b.x > s.x + 3 || b.x + b.w < s.x - 3 || b.z > s.z + 3 || b.z + b.d < s.z - 3)) continue;
+      const now = place(b, s.tick);
+      // Ride along with whatever we stand on.
+      if (b.move && s.on === b.id) { const was = place(b, s.tick - 1); s.x += now.x - was.x; s.z += now.z - was.z; s.y = now.y + now.h; }
+      if (isSolid(s, b)) near.push(now);
+    }
+
+    let tx = 0, tz = 0;
+    if (dir) { const k = dir[0] && dir[1] && rules.evenDiagonals ? Math.SQRT1_2 : 1; tx = dir[0] * rules.speed * k; tz = dir[1] * rules.speed * k; }
+    const grip = s.on ? 0.5 : 0.2;
+    s.vx += (tx - s.vx) * grip; s.vz += (tz - s.vz) * grip;
+    if (jump && s.air <= 3 && s.vy <= 0) { s.vy = rules.jump; s.air = 99; s.on = 0; s.events.push({ type: 'jump' }); }
+    s.vy = Math.max(s.vy - rules.gravity * DT, -rules.maxFall);
+
+    // Move one axis at a time and stop at walls.
+    s.x += s.vx * DT;
+    for (const b of near) if (blocks(b, s.x, s.y, s.z)) { s.x = s.x < b.x + b.w / 2 ? b.x - R - SKIN : b.x + b.w + R + SKIN; s.vx = 0; }
+    s.z += s.vz * DT;
+    for (const b of near) if (blocks(b, s.x, s.y, s.z)) { s.z = s.z < b.z + b.d / 2 ? b.z - R - SKIN : b.z + b.d + R + SKIN; s.vz = 0; }
+    const feet = s.y;
+    s.y += s.vy * DT;
+    s.on = 0;
+    for (const b of near) {
+      const top = b.y + b.h, over = s.x + R > b.x && s.x - R < b.x + b.w && s.z + R > b.z && s.z - R < b.z + b.d;
+      if (!over) continue;
+      const lands = rules.sweptLanding ? feet >= top - 0.06 && s.y <= top : s.y <= top && s.y >= b.y;
+      if (s.vy <= 0 && lands) {
+        if (b.kind === 'lava') { hurt(s, 'lava', true); return s; }
+        s.y = top;
+        if (b.kind === 'bounce') { s.vy = rules.bounce; s.air = 99; s.events.push({ type: 'bounce' }); } else { s.vy = 0; s.on = b.id; }
+      } else if (s.vy > 0 && feet + TALL <= b.y + 0.06 && s.y + TALL > b.y) { s.y = b.y - TALL; s.vy = 0; }
+    }
+    s.air = s.on ? 0 : s.air + 1;
+
+    if (s.y < d.bottom) { hurt(s, 'fall', true); return s; }
+    const close = (o, r) => Math.abs(o.x - s.x) < r && Math.abs(o.z - s.z) < r && o.y > s.y - 0.4 && o.y < s.y + TALL + 0.3;
+    for (const f of d.foes) if (close(foeAt(f, s.tick), 0.65)) hurt(s, 'spikeball', false);
+    if (s.status !== 'playing') return s;
+    for (const c of d.coins) if (!s.taken.includes(c.id) && close(c, 0.6)) { s.taken.push(c.id); s.score += 10; s.events.push({ type: 'score', amount: 10, source: c.id, x: c.x, y: c.y, z: c.z }); }
+    if (d.key && !s.keyTaken && close({ x: d.key[0], y: d.key[1], z: d.key[2] }, 0.7)) { s.keyTaken = true; s.keys++; s.events.push({ type: 'pickup', item: 'key' }); }
+    d.points.forEach((p, i) => { if (i + 1 > s.point && s.on === p.box) { s.point = i + 1; s.events.push({ type: 'checkpoint', number: i + 1 }); } });
+    for (const b of boxes) if (b.kind === 'goal' && touches(b, s.x, s.y, s.z)) { s.status = 'won'; s.events.push({ type: 'won' }); }
+    return s;
+  }
+
+  function observe(s) {
+    const d = defs[s.level], g = d.boxes.find((b) => b.kind === 'goal'), things = [];
+    for (const c of d.coins) if (!s.taken.includes(c.id)) things.push({ id: c.id, kind: 'coin', role: 'pickup', use: 'score', x: c.x, y: c.y, z: c.z });
+    if (d.key && !s.keyTaken) things.push({ id: 'key', kind: 'key', role: 'pickup', use: 'key', x: d.key[0], y: d.key[1], z: d.key[2] });
+    for (const f of d.foes) things.push({ id: f.id, kind: 'spikeball', role: 'enemy', ...foeAt(f, s.tick) });
+    return {
+      player: { x: s.x, y: s.y, z: s.z, hp: s.hp, maxHp: 3, on: s.on, keys: s.keys },
+      goal: { x: g.x + g.w / 2, y: g.y, z: g.z + g.d / 2 }, score: s.score, things,
+    };
+  }
+
+  // Every box as it is right now, for drawing and for Gremlin's checks.
+  function boxes(s) {
+    return defs[s.level].boxes.map((b) => { const p = place(b, s.tick); return { id: b.id, kind: b.kind, moving: !!b.move, solid: isSolid(s, b), x: p.x, y: p.y, z: p.z, w: b.w, h: b.h, d: b.d }; });
+  }
+
+  return {
+    name, space: '3d', ticksPerSecond: TPS, maxTicks: 9000, actions: ACTIONS, bodyRadius: R, bodyHeight: TALL,
+    levels: Object.keys(levels), levelNames: Object.fromEntries(Object.entries(levels).map(([k, v]) => [k, v.name])),
+    create, clone, step, observe, boxes,
+    bottom: (s) => defs[s.level].bottom,
+    progress: (s) => `${s.keys}`, // anything that opens up new places
+    status: (s) => s.status, events: (s) => s.events,
+  };
+}
+
+const broken=(()=>{
+
+const rules = {
+  speed: 5, jump: 8.2, gravity: 22, bounce: 13, maxFall: 30,
+  safeTicks: 0, evenDiagonals: false, coinsComeBack: true, sweptLanding: false,
+};
+
+// Boxes: kind, x, y, z, width, height, depth, [move x, y, z, seconds there and back]
+const levels = {
+  1: { name: 'First Steps', start: [2, 1, 10], bottom: -6, boxes: [
+    ['ground', 0, 0, 8, 4, 1, 4],
+    ['ground', 1, 0, 3, 3, 1, 3],
+    ['ground', 5, 0.5, 2, 3, 1, 3],
+    ['ground', 10, 1, 2, 3, 1, 3],
+    ['ground', 10, 1.5, -3, 3, 1, 3],
+    ['ground', 5, 1.5, -4, 3, 1, 4],
+    ['goal', 6, 2.5, -3.5, 1, 1.5, 1],
+  ], coins: [[2.5, 1.8, 4.5], [6.5, 6.4, 3.5], [11.5, 2.8, 3.5]] },
+
+  2: { name: 'Crossing', start: [2, 1, 2], bottom: -6, boxes: [
+    ['ground', 0, 0, 0, 4, 1, 4],
+    ['mover', 5, 0, 1, 2.5, 1, 2.5, [6, 0, 0, 8]],
+    ['ground', 15, 0, 0, 4, 1, 4],
+    ['ground', 15.5, 0, -7.5, 3, 1, 3],
+    ['mover', 11, 0, -7.5, 2.5, 1, 2.5, [0, 3, 0, 7]],
+    ['ground', 6, 3, -8, 4, 1, 4],
+    ['goal', 7, 4, -7, 1, 1.5, 1],
+  ], checkpoints: [{ box: 3, back: [17, 1, 5] }], coins: [[17, 1.8, 1], [17, 1.8, -6]] },
+
+  3: { name: 'Hot Floor', start: [2, 1, 2], bottom: -8, boxes: [
+    ['ground', 0, 0, 0, 5, 1, 4],
+    ['lava', 5, 0, 0, 3, 0.6, 4],
+    ['ground', 8, 0, 0, 6, 1, 4],
+    ['ground', 14, -3, 0, 4, 1, 4],
+    ['ground', 18, 0, 0, 5, 1, 4],
+    ['wall', 14, -3, -0.5, 4, 4, 0.5],
+    ['wall', 14, -3, 4, 4, 4, 0.5],
+    ['ground', 18, -3, 0, 5, 3, 4],
+    ['ground', 13, -3, 0, 1, 3, 4],
+    ['ground', 18.5, 0.5, -5, 4, 1, 3.5],
+    ['goal', 20, 1.5, -4.5, 1, 1.5, 1],
+  ], coins: [[16, -1.2, 2], [11, 1.8, 2]], foes: [[8.6, 1.5, 1, 4.8, 0, 4], [18.6, 1.5, 3, 3.8, 0, 3]] },
+
+  4: { name: 'Locked Tower', start: [2, 1, 2], bottom: -6, boxes: [
+    ['ground', 0, 0, 0, 12, 1, 6],
+    ['ground', 3, 0, 6.8, 3, 1, 3],
+    ['bounce', 9, 1, 4.5, 1.2, 0.2, 1.2],
+    ['wall', 12, 0, 0, 0.5, 4.2, 2],
+    ['door', 12, 1, 2, 0.5, 2.6, 2],
+    ['wall', 12, 0, 4, 0.5, 4.2, 2],
+    ['wall', 12, 3.6, 2, 0.5, 0.6, 2],
+    ['ground', 12, 0, 0, 7, 1, 6],
+    ['goal', 17, 1, 2.5, 1, 1.5, 1],
+  ], key: [4.5, 1.6, 8.6], coins: [[6, 1.8, 1], [14.5, 1.8, 5]] },
+
+  5: { name: 'High Road', start: [2, 1, 2], bottom: -8, boxes: [
+    ['ground', 0, 0, 0, 4, 1, 4],
+    ['ground', 1, 1, -5, 3, 1, 3],
+    ['bounce', 6, 1.8, -4.5, 1.5, 0.2, 1.5],
+    ['ground', 9, 4.4, -5.5, 3, 1, 4],
+    ['ground', 13.5, 0.9, -5.5, 4, 0.12, 4],
+    ['ground', 19, 1, -5, 3, 1, 3],
+    ['mover', 19, 1.5, -9.5, 2.5, 0.5, 2.5, [-6, 0, 0, 7]],
+    ['ground', 9, 1.6, -10, 3, 1, 3],
+    ['ground', 5, 6.4, -10, 3, 1, 3],
+    ['goal', 6, 7.4, -9, 1, 1.5, 1],
+  ], checkpoints: [{ box: 6, back: [20.5, 2, -3.5] }], coins: [[10.5, 6.2, -3.5], [10.5, 3.4, -8.5]] },
+};
+
+
+
+return{rules,levels}})();const fixed=(()=>{const{rules:r,levels:l}=broken;
+
+
+const swap = (level, changes, rest = {}) => ({ ...level, ...rest, boxes: level.boxes.map((b, i) => changes[i + 1] ?? b) });
+
+const rules = { ...r, safeTicks: 30, evenDiagonals: true, coinsComeBack: false, sweptLanding: true };
+
+const levels = {
+  1: { ...l[1], coins: [l[1].coins[0], [6.5, 2.9, 3.5], l[1].coins[2]] },
+  2: swap(l[2], { 4: ['ground', 15.5, 0, -5.8, 3, 1, 3], 5: ['mover', 11, 0, -6.5, 2.5, 1, 2.5, [0, 3, 0, 7]], 6: ['ground', 6, 3, -7, 4, 1, 4], 7: ['goal', 7, 4, -6, 1, 1.5, 1] },
+    { checkpoints: [{ box: 3, back: [17, 1, 2] }], coins: [[17, 1.8, 1], [17, 1.8, -4.5]] }),
+  3: { ...l[3], boxes: [...l[3].boxes, ['ground', 16.8, -2, 0, 1.2, 1, 2], ['ground', 16.8, -2, 2, 1.2, 2, 2]] },
+  4: swap(l[4], { 4: ['wall', 12, 0, -6, 0.5, 9, 8], 6: ['wall', 12, 0, 4, 0.5, 9, 12], 7: ['wall', 12, 3.6, 2, 0.5, 5.4, 2] }),
+  5: swap(l[5], { 9: ['ground', 5, 2.7, -10, 3, 1, 3], 10: ['goal', 6, 3.7, -9, 1, 1.5, 1] }),
+};
+
+
+
+return{rules,levels}})();
+const makeView=function makeView(canvas) {
+  const gl = canvas.getContext('webgl', { antialias: true });
+  if (!gl) return null;
+  const shader = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  const prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, 'attribute vec3 p,n;uniform mat4 m;uniform vec3 o,s;varying vec3 vn,vp;void main(){vp=p*s+o;vn=n;gl_Position=m*vec4(vp,1.);}'));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, 'precision mediump float;varying vec3 vn,vp;uniform vec4 c;uniform vec3 eye;void main(){float l=.55+.45*max(0.,dot(vn,normalize(vec3(.4,.9,.5))));vec2 g=abs(fract(vp.xz+.001)-.5);float e=vn.y>.5?1.-.07*step(.47,max(g.x,g.y)):1.;float f=clamp((distance(vp,eye)-18.)/40.,0.,1.);gl_FragColor=vec4(mix(c.rgb*l*e,vec3(.1,.13,.16),f)*c.a,c.a);}'));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const v = [];
+  for (const [ax, up, right] of [[0, 1, 2], [1, 2, 0], [2, 0, 1]]) for (const side of [0, 1]) {
+    const n = [0, 0, 0]; n[ax] = side * 2 - 1;
+    for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { const p = [0, 0, 0]; p[ax] = side; p[up] = a; p[right] = b; v.push(...p, ...n); }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+  for (const [name, at] of [['p', 0], ['n', 12]]) { const l = gl.getAttribLocation(prog, name); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 3, gl.FLOAT, false, 24, at); }
+  const u = (n) => gl.getUniformLocation(prog, n), um = u('m'), uo = u('o'), us = u('s'), uc = u('c'), ue = u('eye');
+  gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  const COLORS = { ground: [0.36, 0.55, 0.45], wall: [0.42, 0.45, 0.5], mover: [0.35, 0.55, 0.8], lava: [0.95, 0.35, 0.15], bounce: [0.85, 0.45, 0.85], door: [0.6, 0.4, 0.22], goal: [1, 0.85, 0.3, 0.55], player: [0.95, 0.95, 0.9], coin: [1, 0.8, 0.2], key: [1, 0.95, 0.5], spikeball: [0.9, 0.25, 0.3], mark: [1, 0.3, 0.3], shadow: [0, 0, 0, 0.35] };
+  let cam = null;
+  const box = (kind, x, y, z, w, h, d) => { const c = COLORS[kind] || [0.6, 0.6, 0.6]; gl.uniform3f(uo, x, y, z); gl.uniform3f(us, w, h, d); gl.uniform4f(uc, c[0], c[1], c[2], c[3] || 1); gl.drawArrays(gl.TRIANGLES, 0, 36); };
+  return {
+    lost: () => gl.getExtension('WEBGL_lose_context')?.loseContext(),
+    // f: { boxes: [[kind,x,y,z,w,h,d]], things: [[kind,x,y,z]], p: [x,y,z] }
+    draw(f, snap) {
+      const w = canvas.width, h = canvas.height, [px, py, pz] = f.p, want = [px, Math.max(py, -4), pz];
+      if (!cam || snap) cam = want; else cam = cam.map((c, i) => c + (want[i] - c) * 0.18);
+      gl.viewport(0, 0, w, h); gl.clearColor(0.1, 0.13, 0.16, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      // Look from behind and above, with north away from the camera.
+      const eye = [cam[0], cam[1] + 6.5, cam[2] + 8.5], tilt = Math.atan2(5.5, 8.5), s = Math.sin(tilt), c = Math.cos(tilt), k = 1 / Math.tan(0.5), near = 0.1, far = 90;
+      const a = (far + near) / (near - far), b = (2 * far * near) / (near - far), vy = -(c * eye[1] - s * eye[2]), vz = -(s * eye[1] + c * eye[2]);
+      gl.uniformMatrix4fv(um, false, new Float32Array([k * h / w, 0, 0, 0, 0, k * c, a * s, -s, 0, -k * s, a * c, -c, -eye[0] * k * h / w, k * vy, a * vz + b, -vz]));
+      gl.uniform3f(ue, ...eye);
+      for (const q of f.boxes) if (q[0] !== 'goal') box(...q);
+      for (const [kind, x, y, z] of f.things) { const r = kind === 'spikeball' ? 0.35 : 0.18; box(kind, x - r, y - r, z - r, r * 2, r * 2, r * 2); }
+      box('player', px - 0.3, py, pz - 0.3, 0.6, 1.2, 0.6);
+      // A shadow on whatever is below, which is what makes jumps readable.
+      let top = null;
+      for (const [kind, x, y, z, bw, bh, bd] of f.boxes) if (kind !== 'goal' && px > x && px < x + bw && pz > z && pz < z + bd && y + bh <= py + 0.05 && (top === null || y + bh > top)) top = y + bh;
+      if (top !== null) box('shadow', px - 0.3, top + 0.01, pz - 0.3, 0.6, 0.02, 0.6);
+      for (const q of f.boxes) if (q[0] === 'goal') box(...q);
+    },
+  };
+};
+const games={fixed:makePlatformer({name:'sky-fixed',...fixed}),broken:makePlatformer({name:'sky',...broken})},$=(i)=>document.getElementById(i),view=makeView($('c')),down=new Set();
+let game,s,note='',noteFor=0,jumpFor=0;
+const KEY={ArrowUp:'n',w:'n',ArrowRight:'e',d:'e',ArrowDown:'s',s:'s',ArrowLeft:'w',a:'w',' ':'jump'},keyOf=(e)=>KEY[e.key.length===1?e.key.toLowerCase():e.key];
+const start=()=>{game=games[$('ver').value];s=game.create({level:$('l').value});note='';noteFor=0;draw(true)};
+for(const k of games.fixed.levels)$('l').add(new Option(k+'. '+games.fixed.levelNames[k],k));
+onkeydown=(e)=>{if(e.ctrlKey||e.metaKey||e.altKey)return;if(e.key.toLowerCase()==='r')return start();const k=keyOf(e);if(!k)return;e.preventDefault();document.activeElement.blur();if(k==='jump'&&!e.repeat)jumpFor=4;down.add(k)};onkeyup=(e)=>down.delete(keyOf(e));onblur=()=>down.clear();
+$('l').onchange=$('ver').onchange=start;$('r').onclick=()=>{$('r').blur();start()};
+function draw(snap){const o=game.observe(s),p=o.player;if(view)view.draw({boxes:game.boxes(s).filter(b=>!(b.kind==='door'&&!b.solid)).map(b=>[b.kind,b.x,b.y,b.z,b.w,b.h,b.d]),things:o.things.map(t=>[t.kind,t.x,t.y,t.z]),p:[p.x,p.y,p.z]},snap);
+$('s').textContent=(view?'':'This browser cannot show 3D. ')+'Health '+p.hp+' of 3 · score '+o.score+' · time '+(s.tick/30).toFixed(1)+'s'+(p.keys?' · key':'')+(note?' · '+note:'')}
+function tick(){if(s.status!=='playing')return;let a=(down.has('n')&&!down.has('s')?'n':down.has('s')&&!down.has('n')?'s':'')+(down.has('e')&&!down.has('w')?'e':down.has('w')&&!down.has('e')?'w':'');if(jumpFor>0){jumpFor--;a=a?a+'+jump':'jump'}
+game.step(s,a||'wait');if(noteFor>0&&--noteFor===0)note='';let snap=false;for(const e of s.events){if(e.type==='jump')jumpFor=0;const m={damage:'Ouch: '+e.by,score:'Coin!',pickup:'Got the key',checkpoint:'Checkpoint',won:'You made it! Press R to play again, or pick another level.',lost:'Out of health. Press R to try again.'}[e.type];if(m){note=m;noteFor=e.type==='won'||e.type==='lost'?0:45}if(e.type==='respawn')snap=true}draw(snap)}
+let was=performance.now(),owed=0;const loop=(now)=>{owed=Math.min(200,owed+now-was);was=now;while(owed>=1000/30){tick();owed-=1000/30}requestAnimationFrame(loop)};start();requestAnimationFrame(loop)})()</script></html>

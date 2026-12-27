@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/mover.gd" id="s"]
+
+[sub_resource type="BoxShape3D" id="b"]
+size = Vector3(3, 0.5, 3)
+
+[sub_resource type="BoxMesh" id="m"]
+size = Vector3(3, 0.5, 3)
+
+[node name="Mover" type="AnimatableBody3D"]
+script = ExtResource("s")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("b")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("m")

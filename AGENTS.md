@@ -1,0 +1,24 @@
+# Using Gremlin as an AI agent
+
+**Asked to review a game or find its bugs?** Read `docs/REVIEW.md`. Reading the code and proving what you suspect finds far more than the automatic test alone.
+
+While you are building or fixing a game:
+
+1. Test: `node src/cli.js test <game> --out report/before`. `<game>` is a JavaScript adapter, an HTML page, or a `gremlin.json` for a Godot or Unity project. Add `--json` for machine-readable output. Exit code 0 means no high-severity problems, 1 means some, 2 means Gremlin could not run.
+2. Look at a problem before fixing it. Each one names a round and a tick: `node src/cli.js show <game.js> 5-careful-0 --from 0 --to 20`. If you used `--seed` or the report shows `--kit`, use the same ones here.
+   For 3D, web, Godot and Unity games, name the report and the problem number instead: `node src/cli.js show <game> report/before/report.json 2 --every 5`.
+3. Change one thing.
+4. Test again into another folder, then run `node src/cli.js compare report/before/report.json report/after/report.json`.
+
+Use `--level 5` while working on one level, then test every level at the end, because a fix can break something else.
+
+Win rates are for bots, not people. Use them to compare before and after, not as a target. Do not weaken a check in `src/analyze.js` to make a report pass.
+
+To connect a game:
+
+- **Godot or Unity:** write a small `gremlin.json` and read `docs/ENGINES.md`. The project itself is not changed. After the first test, check the lines under "What Gremlin is reading". If the player, goal, health or score is wrong or `none found`, add it to `gremlin.json`, because Gremlin cannot check what it cannot see.
+- **A web page with a canvas:** run `node src/cli.js test my-game/index.html`. It needs no setup unless the lines under "What Gremlin is reading" are wrong. See "Web pages" in `docs/ENGINES.md`.
+- **Other JavaScript games:** write an adapter and read `docs/ADAPTER.md`.
+- **Another engine:** see the end of `docs/ENGINES.md`.
+
+Tests of Godot and Unity games take minutes, not seconds, and a big game can take 45. Use `--level` while you work, and run it in the background if you can. The report in `--out` is updated after every level, and `meta.unfinished` lists the levels that are still to come, so you can start on the first problems right away.

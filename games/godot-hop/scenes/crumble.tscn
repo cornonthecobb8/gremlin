@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/crumble.gd" id="s"]
+
+[sub_resource type="BoxShape3D" id="b"]
+size = Vector3(2.5, 0.5, 2.5)
+
+[sub_resource type="BoxMesh" id="m"]
+size = Vector3(2.5, 0.5, 2.5)
+
+[sub_resource type="BoxShape3D" id="t"]
+size = Vector3(2.2, 0.3, 2.2)
+
+[node name="Crumble" type="StaticBody3D"]
+script = ExtResource("s")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("b")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("m")
+
+[node name="Sensor" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.35, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Sensor"]
+shape = SubResource("t")
+
+[connection signal="body_entered" from="Sensor" to="." method="_on_sensor_body_entered"]

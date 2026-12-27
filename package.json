@@ -1,0 +1,29 @@
+{
+  "name": "gremlin-playtester",
+  "version": "0.1.0",
+  "description": "Finds what is broken or unfair in a game by playing it: Godot, Unity and web platformers, grid games and roguelikes. Made for AI coding agents.",
+  "type": "module",
+  "bin": {
+    "gremlin": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test --test-concurrency=2 \"test/*.test.js\"",
+    "play": "node games/build-play.js && node games/build-sky.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cornonthecobb8/gremlin.git"
+  },
+  "keywords": [
+    "game-testing",
+    "playtesting",
+    "godot",
+    "unity",
+    "ai-agents",
+    "platformer"
+  ]
+}

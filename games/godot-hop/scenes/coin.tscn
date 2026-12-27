@@ -1,0 +1,19 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/pickup.gd" id="s"]
+
+[sub_resource type="BoxShape3D" id="b"]
+size = Vector3(0.6, 0.6, 0.6)
+
+[sub_resource type="BoxMesh" id="m"]
+size = Vector3(0.6, 0.6, 0.6)
+
+[node name="Coin" type="Area3D"]
+script = ExtResource("s")
+kind = 0
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("b")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("m")

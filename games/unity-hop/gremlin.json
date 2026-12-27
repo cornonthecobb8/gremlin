@@ -1,0 +1,5 @@
+{
+  "engine": "unity",
+  "name": "Unity Hop",
+  "levels": ["Assets/Scenes/Level1.unity", "Assets/Scenes/Level2.unity"]
+}

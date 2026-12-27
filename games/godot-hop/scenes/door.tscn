@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/door.gd" id="s"]
+
+[sub_resource type="BoxShape3D" id="b"]
+size = Vector3(4, 4, 0.5)
+
+[sub_resource type="BoxMesh" id="m"]
+size = Vector3(4, 4, 0.5)
+
+[node name="Door" type="StaticBody3D" groups=["doors"]]
+script = ExtResource("s")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("b")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("m")

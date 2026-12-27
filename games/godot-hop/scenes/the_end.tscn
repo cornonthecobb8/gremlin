@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[node name="TheEnd" type="Control"]
+
+[node name="Label" type="Label" parent="."]
+text = "The end"

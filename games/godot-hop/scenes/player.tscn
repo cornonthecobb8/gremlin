@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="s"]
+
+[sub_resource type="CapsuleShape3D" id="c"]
+radius = 0.35
+height = 1.4
+
+[sub_resource type="CapsuleMesh" id="m"]
+radius = 0.35
+height = 1.4
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("s")
+
+[node name="Shape" type="CollisionShape3D" parent="."]
+shape = SubResource("c")
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+mesh = SubResource("m")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.82, 0.57, 0, -0.57, 0.82, 0, 6, 8)

@@ -1,0 +1,289 @@
+# For experiments: describes everything in a level, watches any value, and changes things on purpose.
+# All places here are the game's own coordinates, not Gremlin's meters. (In 2D, y points down in Godot.)
+extends RefCounted
+
+var b # the bridge
+var eyes := [] # what to look at after every tick
+var watched := []
+var trouble = null
+var pokes := []
+
+func _init(bridge) -> void: b = bridge
+
+func begin(job: Dictionary) -> void:
+	watched = []
+	trouble = null
+	pokes = job.get("pokes", []) if job.get("pokes") != null else []
+	eyes = job.get("watch", []) if job.get("watch") != null else []
+
+func hero(): # the player, also after another level was loaded
+	if b.followed != null and is_instance_valid(b.followed) and b.followed.is_inside_tree() and b.loads > 0: return b.followed
+	return b.player if is_instance_valid(b.player) and b.player.is_inside_tree() else null
+
+func look() -> void:
+	if eyes.is_empty(): return
+	watched.append(eyes.map(func(e): return see(e)))
+
+func see(e: String):
+	if e == "@feet":
+		var p = hero()
+		return show(p.global_position + low()) if p != null else null
+	if e == "@scene": return b.current_scene.scene_file_path.get_file().get_basename() if is_instance_valid(b.current_scene) else ""
+	if e == "@timeScale": return 0.0 if b.paused else Engine.time_scale
+	var r = find(e)
+	return "?? " + r[1] if r[1] != "" else show(r[0])
+
+func low(): # from the player's origin to the feet
+	return Vector2(b.foot.x, -b.foot.y) * b.unit if b.is2d else b.foot * b.unit
+
+# "@Spring3@.power" starts at a node with that name or path. Anything else is an expression with player, scene, goal and the autoloads.
+func find(text: String) -> Array: # [value, what went wrong]
+	var names := ["player", "scene", "goal", "Engine", "tree"]
+	var vals := [hero(), b.current_scene, b.goal if is_instance_valid(b.goal) else null, Engine, b]
+	for a in b.autoloads(): names.append(str(a.name)); vals.append(a)
+	while text.contains("@"):
+		var from := text.find("@")
+		var to := text.find("@", from + 1)
+		if to < 0: return [null, "\"%s\" needs a second @ after the name" % text]
+		var name := text.substr(from + 1, to - from - 1)
+		var n = node(name)
+		if n == null: return [null, "there is no node called \"%s\" now" % name]
+		var word := "thing%d_" % names.size()
+		names.append(word); vals.append(n)
+		text = text.substr(0, from) + word + text.substr(to + 1)
+	var e := Expression.new()
+	if e.parse(text, names) != OK: return [null, e.get_error_text()]
+	var v = e.execute(vals, b.current_scene, false)
+	return [null, e.get_error_text()] if e.has_execute_failed() else [v, ""]
+
+func node(name: String):
+	if not is_instance_valid(b.current_scene): return null
+	var n = b.current_scene.get_node_or_null(NodePath(name))
+	if n == null and name.begins_with("/root/"): n = b.root.get_node_or_null(NodePath(name))
+	if n == null:
+		for q in b.walk(b.root, []): if str(q.name) == name: return q
+	return n
+
+# ---------------------------------------------------------------- changing things on purpose
+
+func poke(step: int) -> void:
+	for p in pokes: if int(p[0]) == step: change(p[1])
+
+func change(q: Dictionary) -> void:
+	var p = hero()
+	if q.has("place") and p != null:
+		var a: Array = q.place
+		var at = Vector2(a[0], a[1]) if b.is2d else Vector3(a[0], a[1], a[2] if a.size() > 2 else p.global_position.z)
+		p.global_position = at - low()
+		if "velocity" in p: p.velocity = p.velocity * 0.0
+		if p is RigidBody2D or p is RigidBody3D:
+			p.linear_velocity = p.linear_velocity * 0.0
+			var server = PhysicsServer2D if b.is2d else PhysicsServer3D
+			server.body_set_state(p.get_rid(), 0, p.global_transform)
+		p.reset_physics_interpolation()
+		b.last_pos = b.pos3(p) + b.foot
+	for k in q.get("set", {}):
+		var cut: int = k.rfind(".")
+		var r := find(k.substr(0, cut))
+		if r[1] != "" or not r[0] is Object: trouble = "%s: %s" % [k, r[1] if r[1] != "" else "that is not an object"]; continue
+		var name: String = k.substr(cut + 1)
+		if not name in r[0]: trouble = "%s has no \"%s\"" % [k.substr(0, cut), name]; continue
+		var was = r[0].get(name)
+		var v = q.set[k]
+		if v is Array and was is Vector2: v = Vector2(v[0], v[1])
+		elif v is Array and was is Vector3: v = Vector3(v[0], v[1], v[2])
+		elif was is int and v is float: v = int(v)
+		r[0].set(name, v)
+	for c in q.get("call", []):
+		var r := find(c)
+		if r[1] != "": trouble = "%s: %s" % [c, r[1]]
+
+# ---------------------------------------------------------------- describing
+
+func num(f: float): return snappedf(f, 0.001) if is_finite(f) else str(f)
+func show(v, deep := 0):
+	if v == null: return null
+	if v is Object:
+		if not is_instance_valid(v): return "gone"
+		if v is Node: return "-> %s" % (b.current_scene.get_path_to(v) if is_instance_valid(b.current_scene) and v.is_inside_tree() else v.name)
+		if v is Resource: return "%s %s" % [v.get_class(), v.resource_path.get_file() if v.resource_path != "" and not v.resource_path.contains("::") else v.resource_name]
+		return v.get_class()
+	match typeof(v):
+		TYPE_BOOL, TYPE_INT, TYPE_STRING: return v
+		TYPE_FLOAT: return num(v)
+		TYPE_VECTOR2, TYPE_VECTOR2I: return [num(v.x), num(v.y)]
+		TYPE_VECTOR3, TYPE_VECTOR3I: return [num(v.x), num(v.y), num(v.z)]
+		TYPE_COLOR: return "#" + v.to_html()
+		TYPE_RECT2, TYPE_AABB: return [show(v.position), show(v.end)]
+		TYPE_NODE_PATH, TYPE_STRING_NAME: return str(v)
+		TYPE_CALLABLE: return "calls %s" % v.get_method()
+		TYPE_DICTIONARY:
+			if deep > 1: return "%d entries" % v.size()
+			var out := {}
+			for k in v.keys().slice(0, 12): out[str(k)] = show(v[k], deep + 1)
+			return out
+	if v is Array or typeof(v) >= TYPE_PACKED_BYTE_ARRAY:
+		if deep > 1: return "%d items" % v.size()
+		var out := []
+		for i in mini(v.size(), 12): out.append(show(v[i], deep + 1))
+		if v.size() > 12: out.append("... %d in total" % v.size())
+		return out
+	return str(v)
+
+func numbers(bits: int, kind: String) -> String: # collision layers, with their names if they have any
+	var out := []
+	for i in 32: if bits & (1 << i):
+		var name = ProjectSettings.get_setting("layer_names/%s_physics/layer_%d" % ["2d" if b.is2d else "3d", i + 1], "")
+		out.append(name if name else str(i + 1))
+	return "%s %s" % [kind, "+".join(out) if out.size() else "none"]
+
+func box_of(n: Node) -> Array: # [min, max] of a collision shape
+	if b.is2d:
+		var r: Rect2
+		if n is CollisionPolygon2D:
+			if n.polygon.is_empty(): return []
+			r = Rect2(n.polygon[0], Vector2.ZERO)
+			for p in n.polygon: r = r.expand(p)
+		elif n.shape == null: return []
+		else: r = n.shape.get_rect()
+		r = n.global_transform * r
+		return [[num(r.position.x), num(r.position.y), 0], [num(r.end.x), num(r.end.y), 0]]
+	var a: AABB
+	if n is CollisionPolygon3D:
+		for p in n.polygon: a = AABB(Vector3(p.x, p.y, -n.depth / 2), Vector3(0, 0, n.depth)) if a.size == Vector3.ZERO else a.expand(Vector3(p.x, p.y, 0))
+	elif n.shape == null: return []
+	elif n.shape is BoxShape3D: a = AABB(-n.shape.size / 2, n.shape.size)
+	else: a = n.shape.get_debug_mesh().get_aabb()
+	a = n.global_transform * a
+	return [show(a.position), show(a.end)]
+
+func picture(n: Node): # what is drawn here
+	var look := { "type": n.get_class() }
+	if b.is2d:
+		var r = null
+		if n is Sprite2D: r = n.get_rect(); look.picture = n.texture.resource_path.get_file() if n.texture else "none"
+		elif n is AnimatedSprite2D:
+			var t = n.sprite_frames.get_frame_texture(n.animation, 0) if n.sprite_frames and n.sprite_frames.has_animation(n.animation) else null
+			if t: r = Rect2((-t.get_size() / 2 if n.centered else Vector2.ZERO) + n.offset, t.get_size())
+			look.picture = str(n.animation) if n.sprite_frames else "none"
+		elif n is Polygon2D and n.polygon.size():
+			r = Rect2(n.polygon[0], Vector2.ZERO)
+			for p in n.polygon: r = r.expand(p)
+			look.color = show(n.color)
+		elif n is Line2D and n.points.size():
+			r = Rect2(n.points[0], Vector2.ZERO)
+			for p in n.points: r = r.expand(p)
+			look.color = show(n.default_color)
+		elif n is ColorRect or n is TextureRect or n is NinePatchRect: r = Rect2(Vector2.ZERO, n.size)
+		if r == null: return null
+		if n is ColorRect: look.color = show(n.color)
+		var g: Rect2 = n.get_global_transform() * r
+		look.min = [num(g.position.x), num(g.position.y), 0]; look.max = [num(g.end.x), num(g.end.y), 0]
+		if n.modulate != Color.WHITE: look.color = "%s tinted %s" % [look.get("color", ""), show(n.modulate)]
+	else:
+		if not n is GeometryInstance3D or n is Label3D or (n is CSGShape3D and not n.is_root_shape()): return null
+		var g: AABB = n.global_transform * n.get_aabb()
+		look.min = show(g.position); look.max = show(g.end)
+		var skin = n.material_override
+		if n is MeshInstance3D and n.mesh:
+			look.picture = n.mesh.get_class()
+			if skin == null and n.mesh.get_surface_count() > 0: skin = n.get_active_material(0)
+		if n is CSGPrimitive3D and skin == null and "material" in n: skin = n.material
+		if skin is BaseMaterial3D:
+			look.color = show(skin.albedo_color)
+			if skin.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: look.mask = "see-through"
+		if n.transparency > 0: look.mask = "%d%% transparent" % int(n.transparency * 100)
+	if not n.is_visible_in_tree(): look.off = true
+	if n is CanvasItem and n.z_index != 0: look.order = n.z_index
+	return look
+
+func describe() -> Array:
+	var out := []
+	var all: Array = b.walk(b.current_scene, [])
+	for a in b.autoloads(): all.append_array(b.walk(a, []))
+	for n in all:
+		var in_scene: bool = b.current_scene == n or b.current_scene.is_ancestor_of(n)
+		if n is CollisionShape2D or n is CollisionShape3D or n is CollisionPolygon2D or n is CollisionPolygon3D: continue # listed with their owner
+		var o := { "path": str(b.current_scene.get_path_to(n)) if in_scene else str(n.get_path()), "name": str(n.name), "at": show(n.global_position) if (n is Node2D or n is Node3D) and n.is_inside_tree() else [0, 0, 0] }
+		if n is Node2D or n is Node3D: o.local = show(n.position); o.localTurn = show(n.rotation_degrees)
+		var plain := o.size()
+		if o.at.size() == 2: o.at.append(0)
+		if n == b.player: o.player = true
+		if n == b.goal: o.goal = true
+		var groups: Array = n.get_groups().filter(func(g): return not str(g).begins_with("_")).map(func(g): return str(g))
+		if groups.size(): o.tag = "+".join(groups)
+		if n is Node3D and n.global_rotation_degrees.length() > 0.05: o.turn = show(n.global_rotation_degrees)
+		if n is Node2D and absf(n.global_rotation_degrees) > 0.05: o.turn = num(n.global_rotation_degrees)
+		if (n is Node3D and (n.global_basis.get_scale() - Vector3.ONE).length() > 0.002) or (n is Node2D and (n.global_scale - Vector2.ONE).length() > 0.002): o.scale = show(n.global_basis.get_scale() if n is Node3D else n.global_scale)
+		if n is Node3D or n is CanvasItem: if not n.is_visible_in_tree(): o.off = true
+		if n.process_mode == Node.PROCESS_MODE_DISABLED: o.more = "processing is off"
+		if n is CollisionObject2D or n is CollisionObject3D:
+			o.body = n.get_class()
+			o.layer = "%s, %s" % [numbers(n.collision_layer, "on"), numbers(n.collision_mask, "sees")]
+			if (n is Area2D or n is Area3D) and not n.monitoring: o.body += ", monitoring OFF"
+			if (n is RigidBody2D or n is RigidBody3D): o.body += ", gravity %s%s" % [num(n.gravity_scale), ", frozen" if n.freeze else ""]
+			if "constant_linear_velocity" in n and n.constant_linear_velocity.length() > 0: o.body += ", moves things at %s" % [show(n.constant_linear_velocity)]
+			if "physics_material_override" in n and n.physics_material_override: o.body += ", friction %s bounce %s" % [num(n.physics_material_override.friction), num(n.physics_material_override.bounce)]
+			o.shapes = []
+			for c in n.get_children(): if c is CollisionShape2D or c is CollisionShape3D or c is CollisionPolygon2D or c is CollisionPolygon3D:
+				var where := box_of(c)
+				if where.is_empty(): o.shapes.append({ "type": "%s WITHOUT A SHAPE" % c.get_class(), "min": o.at, "max": o.at }); continue
+				var s := { "type": c.shape.get_class() if "shape" in c else c.get_class(), "min": where[0], "max": where[1] }
+				if n is Area2D or n is Area3D: s.trigger = true
+				if c.disabled: s.off = true
+				if b.is2d and c.one_way_collision: s.effector = true
+				o.shapes.append(s)
+			if o.shapes.is_empty(): o.more = "no collision shape"
+		if n is CSGShape3D and n.is_root_shape(): o.shapes = [{ "type": "CSG", "min": show((n.global_transform * n.get_aabb()).position), "max": show((n.global_transform * n.get_aabb()).end) }] if n.use_collision else []
+		if n is GridMap: o.shapes = b.boxes.filter(func(q): return q.key.begins_with(o.path + "@")).map(func(q): return { "type": "GridMap", "min": [num(q.x * b.unit), num(q.y * b.unit), num(q.z * b.unit)], "max": [num((q.x + q.w) * b.unit), num((q.y + q.h) * b.unit), num((q.z + q.d) * b.unit)] })
+		if n is TileMapLayer:
+			o.tiles = tiles(n)
+			if n.collision_enabled: o.shapes = []
+		else:
+			var look = picture(n)
+			if look != null: o.looks = [look]
+		if n is Camera2D: o.camera = "2D, zoom %s, offset %s, limits left %d top %d right %d bottom %d%s" % [show(n.zoom), show(n.offset), n.limit_left, n.limit_top, n.limit_right, n.limit_bottom, "" if n.enabled else ", OFF"]
+		if n is Camera3D: o.camera = "%s, %s, far %s%s" % ["perspective" if n.projection == 0 else "orthogonal", "%s degrees" % num(n.fov) if n.projection == 0 else "size %s" % num(n.size), num(n.far), ", current" if n.current else ""]
+		if n is Light3D: o.light = "%s energy %s" % [n.get_class(), num(n.light_energy)]
+		if n is Label or n is Label3D or n is RichTextLabel or n is Button: o.text = n.text
+		if n is Timer: o.more = "Timer %s s%s%s" % [num(n.wait_time), ", once" if n.one_shot else ", again and again", ", starts by itself" if n.autostart else ""]
+		if n is AnimationPlayer: o.animator = ", ".join(Array(n.get_animation_list()).map(func(a): return "%s %s s%s" % [a, num(n.get_animation(a).length), " loops" if n.get_animation(a).loop_mode else ""])) + (" (autoplay %s)" % n.autoplay if n.autoplay != "" else "")
+		if (n is AudioStreamPlayer or n is AudioStreamPlayer2D or n is AudioStreamPlayer3D): o.more = "sound %s" % (n.stream.resource_path.get_file() if n.stream else "none")
+		if n is GPUParticles2D or n is GPUParticles3D or n is CPUParticles2D or n is CPUParticles3D: o.more = "particles %s" % ("on" if n.emitting else "off")
+		if n is RayCast2D or n is RayCast3D: o.more = "ray to %s, %s%s" % [show(n.target_position), numbers(n.collision_mask, "sees"), "" if n.enabled else ", OFF"]
+		var wires := []
+		for s in n.get_signal_list(): for c in n.get_signal_connection_list(s.name):
+			var to = c.callable.get_object()
+			if to == null or to == b or not to is Node or (to.get_script() == null and not c.callable.is_custom()): continue
+			wires.append("%s -> %s.%s" % [s.name, "itself" if to == n else str(b.current_scene.get_path_to(to)) if b.current_scene.is_ancestor_of(to) else str(to.name), c.callable.get_method()])
+		if wires.size(): o.signals = wires
+		var s = n.get_script()
+		if s != null and not s.resource_path.contains("gremlin_"):
+			var values := {}
+			for p in n.get_property_list(): if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and p.usage & PROPERTY_USAGE_EDITOR: values[p.name] = show(n.get(p.name))
+			o.scripts = [{ "script": s.resource_path.get_file().get_basename(), "values": values }]
+		if o.size() > plain or (n.get_child_count() == 0 and (n is Node2D or n is Node3D)): out.append(o)
+	return out
+
+func tiles(layer: TileMapLayer) -> Dictionary:
+	var r := layer.get_used_rect()
+	var kinds := []
+	var rows := []
+	for y in range(r.position.y, r.end.y):
+		var line := ""
+		for x in range(r.position.x, r.end.x):
+			var c := Vector2i(x, y)
+			var d := layer.get_cell_tile_data(c)
+			if layer.get_cell_source_id(c) < 0 or d == null: line += "."; continue
+			var solid := false
+			var one_way := false
+			for l in layer.tile_set.get_physics_layers_count(): for i in d.get_collision_polygons_count(l):
+				solid = true
+				if d.is_collision_polygon_one_way(l, i): one_way = true
+			var name := "tile %s%s%s" % [layer.get_cell_atlas_coords(c), "" if solid else " (not solid)", " (one way)" if one_way else ""]
+			if not name in kinds: kinds.append(name)
+			line += String.chr(65 + mini(kinds.find(name), 25))
+		rows.append(line)
+	var size := Vector2(layer.tile_set.tile_size) * layer.global_scale
+	var first := layer.to_global(layer.map_to_local(r.position)) - size / 2
+	return { "left": num(first.x), "top": num(first.y), "cell": [num(size.x), num(size.y), 0], "kinds": kinds, "rows": rows }

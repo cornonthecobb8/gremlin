@@ -1,0 +1,7 @@
+{
+  "name": "Gremlin",
+  "references": ["Unity.InputSystem"],
+  "autoReferenced": true,
+  "allowUnsafeCode": false,
+  "versionDefines": [{ "name": "com.unity.inputsystem", "expression": "", "define": "GREMLIN_INPUTSYSTEM" }]
+}
