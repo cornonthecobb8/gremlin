@@ -73,6 +73,7 @@ export function prepare(project, enginePath, log = () => {}) {
   if (!fs.existsSync(path.join(project, 'project.godot'))) throw new Error(`There is no project.godot in ${project}.`);
   return shareCopy(copyOf(project), `${VERSION()} ${enginePath ?? ''}\n${stateOf([project], (f) => SKIP.has(f))}`, log, (copy) => makeCopy(project, copy, enginePath, log));
 }
+export const looks = (project) => stateOf([project], (f) => SKIP.has(f)); // changes when the project changes
 const copyOf = (project) => path.join(os.tmpdir(), 'gremlin', `${path.basename(project)}-${hash(path.resolve(project)).toString(16)}`);
 
 function makeCopy(project, copy, enginePath, log) {

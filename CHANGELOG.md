@@ -1,0 +1,20 @@
+# Changes
+
+## 0.2.0 (not released yet)
+
+**Reviews by an AI.** An AI agent can now find problems that Gremlin has no check for: it reads the code, and Gremlin proves or disproves what it suspects.
+- `look` describes every level in words and maps, and lists what is odd: one thing that differs from the others of its kind, pictures that do not match what is solid, paths in the code that lead nowhere.
+- `try` runs small experiments in the real game: press any button, put the player anywhere, change and watch any value, on any screen speed.
+- `docs/REVIEW.md` is the guide for the agent.
+
+**Names no longer matter** in Godot and Unity games. Gremlin finds the buttons, the player, health, lives, score, hazards, items, keys, checkpoints, springs and the goal by trying things.
+- `names` shows what it recognized, and `things` in `gremlin.json` corrects it.
+
+**The automatic test**
+- New checks: falling through rising lifts, stopping when turning around quickly, a clock that goes on during a pause, living on without health, errors when everything is collected.
+- The report uses the game's own coordinates, counts a mistake in the code once instead of once per level, and lists findings that could not be repeated.
+- Several platforms on the same path count as one when it comes to waiting.
+
+## 0.1.0
+
+First version: grid games, roguelikes, 3D platformers, Godot, Unity and web games.

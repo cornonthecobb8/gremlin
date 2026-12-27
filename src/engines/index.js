@@ -1,6 +1,10 @@
 // Games made in other engines are described by a small setup file (JSON). See docs/ENGINES.md.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { stateOf } from './lock.js';
 import { calibrate, connect, remoteDriver } from '../space/remote.js';
 import * as godot from './godot/launch.js';
 import * as unity from './unity/launch.js';
@@ -58,21 +62,30 @@ export function loadSetup(file) {
     return link;
   }
   // Names differ from game to game, so find out what things are by trying them. What the setup file says always counts.
+  // The answer is remembered until the project, the setup or Gremlin itself changes.
   async function find(level) {
-    let learned = {};
-    for (let round = 0; round < 3; round++) {
-      const link = await start(level, { learned });
-      let got;
-      try { got = await learn(link, { engine: setup.engine, level, keys, candidates: engine.candidates(project), fixed: setup.keys, known: shared, things: setup.things, trying: setup.learn !== false }); }
-      catch (e) { if (e instanceof WrongMap) throw e; process.stderr.write(`Gremlin could not try out what is what in level ${level} (${e.message.split('\n')[0]}), so it goes by names there.\n`); return learned; }
-      finally { link.close(); }
-      for (const k of Object.keys(keys)) delete keys[k];
-      Object.assign(keys, got.keys); buttons = buttonsFor(keys);
-      learned = { ...learned, ...got };
-      for (const k of ['health', 'lives', 'score']) shared[k] ??= got[k];
-      if (!got.player) break; // otherwise it was somebody else, so look again
-    }
+    const same = createHash('sha1').update(JSON.stringify([level, setup, engine.looks(project), stateOf([path.dirname(fileURLToPath(import.meta.url))])])).digest('hex'), file = path.join(os.tmpdir(), 'gremlin', `learned-${same}.json`);
+    const use = (own) => { for (const k of Object.keys(keys)) delete keys[k]; Object.assign(keys, own); buttons = buttonsFor(keys); };
+    try { const old = JSON.parse(fs.readFileSync(file, 'utf8')); use(old.keys); for (const k of ['health', 'lives', 'score']) shared[k] ??= old[k]; return old; } catch { /* not yet */ }
+    const learned = await tryOut(level);
+    if (learned.keys) try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(`${file}.${process.pid}`, JSON.stringify(learned)); fs.renameSync(`${file}.${process.pid}`, file); } catch { /* then it is found out again next time */ }
     return learned;
+
+    async function tryOut(level) {
+      let learned = {};
+      for (let round = 0; round < 3; round++) {
+        const link = await start(level, { learned });
+        let got;
+        try { got = await learn(link, { engine: setup.engine, level, keys, candidates: engine.candidates(project), fixed: setup.keys, known: shared, things: setup.things, trying: setup.learn !== false }); }
+        catch (e) { if (e instanceof WrongMap) throw e; process.stderr.write(`Gremlin could not try out what is what in level ${level} (${e.message.split('\n')[0]}), so it goes by names there.\n`); return learned; }
+        finally { link.close(); }
+        use(got.keys);
+        learned = { ...learned, ...got };
+        for (const k of ['health', 'lives', 'score']) shared[k] ??= got[k];
+        if (!got.player) break; // otherwise it was somebody else, so look again
+      }
+      return learned;
+    }
   }
   return {
     engine: setup.engine, project, name: setup.name ?? path.basename(project), space: '3d', levels: Object.keys(scenes), scenes, keys, fast: engine.fast,

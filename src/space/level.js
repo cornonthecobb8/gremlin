@@ -12,15 +12,18 @@ import { trials } from './trials.js';
 const n2 = (x) => Math.round(x * 100) / 100;
 
 export async function testLevel(open, { ticks, seed, together, order, fast, first, log = () => {} }) {
-  const t0 = Date.now(), say = (what) => log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s  ${what}`);
+  let doing = '';
+  const t0 = Date.now(), say = (what) => { doing = what.split(', now ').at(-1); log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s  ${what}`); };
+  // Some steps take minutes. Say so, or it looks as if nothing happens any more.
+  const clock = setInterval(() => log(`${((Date.now() - t0) / 1000).toFixed(0).padStart(4)}s  still ${doing}`), 120000); clock.unref();
   say('exploring');
-  const x = await explore(open, { ticks, seed, together });
+  const x = await explore(open, { ticks, seed, together }).catch((e) => { clearInterval(clock); throw e; });
   try {
     say(`${x.seen.won ? 'found a way to finish' : 'did not finish'} after ${x.used.toLocaleString('en-US')} moves, now judging the jumps`);
     const { findings, summary, route } = await assess(x, seed, { first });
     say(`${summary.moves.toLocaleString('en-US')} moves so far, now checking what dying changes`);
     const more = await deeper(x, route, open, { ticks, seed, remote: together > 1 }), kept = [], clips = [];
-    summary.unproven = 0;
+    summary.unproven = 0; summary.doubtful = [];
     findings.push(...more.found); summary.moves += more.used;
     say('checking the rules most games share');
     const plain = await rules(x, open, { order, fast });
@@ -39,13 +42,13 @@ export async function testLevel(open, { ticks, seed, together, order, fast, firs
     for (const f of findings) {
       // Play it again from the very start, with no snapshots. If it does not happen again, it is not reported.
       const film = await x.d.run(0, [...f.actions, ...Array(x.d.info.tps).fill(0)], { film: true });
-      if (!proven(f, film) && !(f.type === 'script-error' && await later(x.d, f))) { summary.unproven++; if (process.env.GREMLIN_DEBUG) { const t = film.ticks[f.actions.length - 1]; console.error('UNPROVEN', x.d.info.level, f.type, f.title, JSON.stringify(f.where), 'now', t && [t.x, t.y, t.z].join(' ')); } continue; }
+      if (!proven(f, film) && !(f.type === 'script-error' && await later(x.d, f))) { summary.unproven++; summary.doubtful.push({ title: f.title, detail: f.detail }); if (process.env.GREMLIN_DEBUG) { const t = film.ticks[f.actions.length - 1]; console.error('UNPROVEN', x.d.info.level, f.type, f.title, JSON.stringify(f.where), 'now', t && [t.x, t.y, t.z].join(' ')); } continue; }
       kept.push(f); clips.push(clip(x.d.info, film.ticks, f.actions.length));
     }
     const finish = summary.path && clip(x.d.info, (await x.d.run(0, summary.path, { film: true })).ticks, summary.path.length);
     say('done');
     return { findings: kept, clips, summary, scene: x.d.info.scene, finish };
-  } finally { for (const d of x.crowd ?? [x.d]) d.close(); }
+  } finally { clearInterval(clock); for (const d of x.crowd ?? [x.d]) d.close(); }
 }
 
 // Some errors only come after the goal or the last life, and a run ends there.

@@ -64,6 +64,7 @@ export function prepare(project, enginePath, log = () => {}, scenes = []) {
   const own = fs.readdirSync(path.join(HERE, 'Gremlin')).map((f) => read(path.join(HERE, 'Gremlin', f))), state = `${hash([read(fileURLToPath(import.meta.url)), read(path.join(HERE, 'GremlinBuild.cs')), ...own].join('\n'))} ${enginePath ?? ''} ${scenes.join('|')}\n${stateOf(PARTS.map((p) => path.join(project, p)))}`;
   return shareCopy(copyOf(project), state, log, (copy) => makeCopy(project, copy, enginePath, log, scenes));
 }
+export const looks = (project) => stateOf(PARTS.map((p) => path.join(project, p))); // changes when the project changes
 const copyOf = (project) => path.join(os.tmpdir(), 'gremlin', `${path.basename(project)}-${hash(path.resolve(project)).toString(16)}`);
 
 function makeCopy(project, copy, enginePath, log, scenes) {

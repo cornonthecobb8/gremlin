@@ -368,7 +368,7 @@ const eye = (text) => {
 };
 function poke({ place, set, call }) {
   if (place) { w.put(place[0], place[1]); M().at = w.feet(); }
-  for (const [k, value] of Object.entries(set ?? {})) page.evaluator(`${k} = ${JSON.stringify(value)}`)();
+  for (const [k, value] of Object.entries(set ?? {})) page.evaluator(`${k} = ${typeof value === 'string' && value[0] === '=' ? value.slice(1) : JSON.stringify(value)}`)();
   for (const c of call ?? []) page.evaluator(c)();
 }
 function describe() {

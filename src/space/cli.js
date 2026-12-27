@@ -33,7 +33,7 @@ export async function testSpace(game, file, opts) {
   };
   await Promise.all(Array.from({ length: Math.min(atOnce, levels.length) }, async () => { while (queue.length) { const level = queue.shift(); try { results.push(await one(level)); early(level); } catch (e) {
       // An engine can stop for reasons that have nothing to do with the game, so a level gets a second chance.
-      if (remote && /closed by itself|stopped answering|Could not start/.test(e.message)) { process.stderr.write(`  level ${level} ${e.message.split('\n')[0]} Trying this level again.\n`); try { results.push(await one(level)); early(level); continue; } catch (again) { e = again; } }
+      if (remote && /closed by itself|stopped answering|Could not start/.test(e.message)) { process.stderr.write(`  level ${level} ${e.message.split('\n')[0]} Trying this level again.${e.message.split('\n').slice(1).filter((l) => l.trim()).slice(-4).map((l) => `\n    ${l.slice(0, 200)}`).join('')}\n`); try { results.push(await one(level)); early(level); continue; } catch (again) { e = again; } }
       failed.push({ level, message: e.message, error: e });
     } } }));
   // One level going wrong should not cost the rest of the report.
@@ -50,7 +50,7 @@ export async function testSpace(game, file, opts) {
     for (const f of findings) console.log(`${f.id}. [${f.severity}] ${f.title}\n   ${f.detail}${String(f.level).includes(',') ? ` Seen on levels ${f.level}.` : ''}\n`);
     const unproven = report.summary.reduce((s, x) => s + x.unproven, 0);
     for (const f of report.failed) console.log(`Gremlin could not finish testing level ${f.level}, so anything above leaves that level out. The error was: ${f.message}\n`);
-    if (unproven) console.log(`${unproven} more possible problems did not happen again when replayed from the start, so they are left out.\n`);
+    if (unproven) console.log(`${unproven} more possible problem${unproven === 1 ? '' : 's'} did not happen again when replayed from the start, so ${unproven === 1 ? 'it is' : 'they are'} not counted. Check ${unproven === 1 ? 'it' : 'them'} yourself if you can:\n${report.summary.flatMap((s) => (s.doubtful ?? []).map((q) => `  - ${q.title}: ${q.detail}`)).join('\n')}\n`);
     console.log(`Report: ${path.resolve(opts.out, 'report.html')}`);
   }
   if (failed.length) { if (process.env.GREMLIN_DEBUG) for (const f of failed) console.error(f.error.stack); return 2; }
@@ -85,7 +85,7 @@ function save(game, opts, results, { failed, t0, left = [] }) {
   findings.forEach((f, i) => { f.id = i + 1; f.start = String(f.level).split(', ')[0]; });
 
   const report = { meta: { game: game.name, space: '3d', seed: opts.seed, moves: sorted.reduce((s, r) => s + r.summary.moves, 0), seconds: ((Date.now() - t0) / 1000).toFixed(1), ...(left.length && { unfinished: left }) },
-    findings: findings.map(({ actions, where, clip, ...f }) => ({ ...f, replay: { level: f.start, ticks: actions.length, actions: pack(actions) } })), summary: sorted.map((r) => { const { path: p, win, fall, ...s } = r.summary; return s.reads?.goal ? { ...s, reads: { ...s.reads, goal: own(r, s.reads.goal) } } : s; }), failed: failed.map(({ level, message }) => ({ level, message })) };
+    findings: findings.map(({ actions, where, clip, ...f }) => ({ ...f, replay: { level: f.start, ticks: actions.length, actions: pack(actions) } })), summary: sorted.map((r) => { const { path: p, win, fall, ...s } = r.summary; if (s.doubtful) s.doubtful = s.doubtful.map((q) => ({ title: own(r, q.title), detail: own(r, q.detail) })); return s.reads?.goal ? { ...s, reads: { ...s.reads, goal: own(r, s.reads.goal) } } : s; }), failed: failed.map(({ level, message }) => ({ level, message })) };
   fs.mkdirSync(opts.out, { recursive: true });
   fs.writeFileSync(path.join(opts.out, 'report.json'), JSON.stringify(report, null, 2));
   fs.writeFileSync(path.join(opts.out, 'report.html'), page(report, findings));

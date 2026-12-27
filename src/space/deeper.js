@@ -185,11 +185,11 @@ export async function deeper(x, route, open, { ticks, seed, remote }) {
     for (const e of hops) {
       const a = box(e.from), m = box(e.to);
       let away = 0, worst = 0, met = 0, end = 0;
+      // On a big wheel, the next gondola will do as well.
+      const alike = new Set(info.boxes.filter((q) => q.moving && Math.abs(q.w - m.w) < 0.1 && Math.abs(q.d - m.d) < 0.1 && Math.abs(q.h - m.h) < 0.1).map((q) => q.id));
       r.ticks.forEach((t, i) => {
-        const p = t.film.boxes.find((q) => q[7] === m.id);
-        const gap = p ? apart(a, p) : Infinity;
-        const up = p ? p[2] + p[5] - a.y - a.h : 0;
-        if (gap < Math.max(2.5, (e.gap ?? 0) + 0.3) && up > -2 && up < Math.max(reach, e.up ?? 0) + 0.1) { if (met && away > worst) { worst = away; end = i; } met++; away = 0; } else away++;
+        const here = t.film.boxes.some((p) => { if (!alike.has(p[7])) return false; const up = p[2] + p[5] - a.y - a.h; return apart(a, p) < Math.max(2.5, (e.gap ?? 0) + 0.3) && up > -2 && up < Math.max(reach, e.up ?? 0) + 0.1; });
+        if (here) { if (met && away > worst) { worst = away; end = i; } met++; away = 0; } else away++;
       });
       if (process.env.GREMLIN_DEBUG) console.error('WAIT', info.level, near(m), 'met', met, 'worst', worst / info.tps, 'ride', e.ride, 'gap', e.gap, 'up', e.up);
       const long = worst / info.tps, all = long + (e.ride ?? 0);

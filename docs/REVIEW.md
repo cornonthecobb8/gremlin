@@ -8,7 +8,7 @@ This works for Godot, Unity and web games. In all commands, `<game>` is a `greml
 
 1. **Look:** `node src/cli.js look <game> --out review` writes `review/look.md`: the code files, a map or a list of solid things for every level, differences that may be mistakes, and every kind of thing with its settings. Read all of it, also the long lists. Many problems are one wrong number.
 2. **Check the names** (Godot and Unity): `node src/cli.js names <game> --out review` shows which buttons, values and objects Gremlin recognized by trying things. When you have read the code, put what is wrong or missing in `gremlin.json` under `things`, `health` and so on (see `ENGINES.md`). The developer may want to keep that file.
-3. **Test:** start `node src/cli.js test <game> --out review/auto` in the background. It finds what you cannot see by reading, such as jumps that are too tight. It can take from a minute to an hour. Add `--level 2` for one level.
+3. **Test:** start `node src/cli.js test <game> --out review/auto` in the background. It finds what you cannot see by reading, such as jumps that are too tight. A level of a web game takes a minute or two. In Godot and Unity it can be 5 to 25 minutes, so test one level at a time (`--level 2`, each with its own `--out`), two or three side by side, and go on reading meanwhile.
 4. **Read all the code**, every file. Do not skim. Go through the questions below for each script, and write down everything that could be wrong, also when you are not sure.
 5. **Go through every level** with the second list of questions.
 6. **Prove it:** write experiments and run `node src/cli.js try <game> experiments.mjs`. Do this for every suspicion. If an experiment does not show the problem, find out why before you drop it: the experiment may be wrong.
@@ -44,10 +44,10 @@ Work out how high and how far the player can jump from the numbers in the player
 - **Every danger:** can the player see it coming, with this camera, before it is too late? Is there a warning? Is there a safe place and a safe moment? Is the hitbox fair compared with the picture?
 - **Every drop:** can the player see where they will land?
 - **Every wait:** how long does a platform, lift or door make the player wait at worst?
-- **Every solid thing:** does the picture match what is solid? Is something in front of the camera?
+- **Every solid thing:** does the picture match what is solid? Is something in front of the camera? (Watch `@hidden`: in 3D it is the name of what is between the camera and the player.)
 - **Every checkpoint:** is it safe to wake up there? Is there a long stretch without one?
 - **Every setting that differs** from other things of its kind, or from the script's own number: is that on purpose?
-- **Every reference:** does the lever open the right door? Is something missing?
+- **Every reference:** does the lever open the right door? Is something missing? Does every path in the code, such as `$Box/Title`, lead somewhere?
 
 ## Experiments
 
@@ -88,7 +88,7 @@ An experiment always plays from the start of the level, and takes about a second
 | | |
 |---|---|
 | `await m.play('right 0.5, right+jump 0.3, wait 1', { watch })` | plays on from there. Buttons, then seconds, or physics steps such as `5t`. |
-| `m.place(...)`, `m.set({ 'GameManager.Instance.Lives': 1 })`, `m.call('PlayerHealth.Kill()')` | the same moment with something changed on purpose |
+| `m.place(...)`, `m.set({ 'GameManager.Instance.Lives': 1 })`, `m.call('PlayerHealth.Kill()')` | the same moment with something changed on purpose. A text that begins with `=` is worked out first: `m.set({ 'scene.found': '=scene.total' })`. |
 | `await m.on('Platforms/Lift')` | the player put on top of something, where it is at that moment |
 | `await m.describe()` | all objects at that moment |
 
@@ -108,6 +108,7 @@ Coordinates are always the game's own, as in `look.md` and the test report. In G
 
 **Good experiments**
 
+- Let an experiment run long enough. A jump takes most of a second, so end with a `wait`, and check in `r.table()` that the player really got to where you wanted. An experiment in which nothing happened proves nothing.
 - Measure, and compare with how it should be: another object of the same kind, or the same thing before dying.
 - Putting the player somewhere or changing a value is fine to look at a mechanism. If the question is whether a player can get somewhere, use `reach` or play it.
 - To see how hard a jump is, try it from many starting points: `for (let run = 1; run < 40; run++) ... \`right ${run}t, right+jump 0.5, right 0.3\``, and count how often it works. People are 0.05 to 0.1 seconds off.

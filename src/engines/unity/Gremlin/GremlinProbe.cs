@@ -40,8 +40,19 @@ public static partial class GremlinBridge
         if (text == "@scene") return () => SceneManager.GetActiveScene().name;
         if (text == "@timeScale") return () => N(Time.timeScale);
         if (text == "@numbers") return Numbers;
+        if (text == "@hidden") return Hidden;
         return () => { try { return Show(Find(text)); } catch (Exception e) { return "?? " + (e.InnerException ?? e).Message; } };
     }
+    // What is between the camera and the player? Only in 3D.
+    static object Hidden()
+    {
+        Camera eye = Camera.main;
+        if (is2d || player == null || body == null || eye == null) return null;
+        Vector3 from = eye.transform.position, to = (Feet() + Vector3.up * size.y * 0.6f) * unit, way = to - from;
+        if (Physics.Raycast(from, way.normalized, out RaycastHit hit, way.magnitude, ~0, QueryTriggerInteraction.Ignore) && !hit.collider.transform.IsChildOf(player.transform) && Opaque(hit.collider.gameObject)) return PathOf(hit.collider.gameObject);
+        return null;
+    }
+
     // Every number and yes/no in the game's scripts, by an expression that reads it. For classes that exist more than once,
     // only those of the player.
     static object Numbers()
@@ -120,7 +131,7 @@ public static partial class GremlinBridge
             Physics.SyncTransforms(); Physics2D.SyncTransforms();
             lastPos = Feet();
         }
-        if (q.TryGetValue("set", out object set) && set is Map values) foreach (var kv in values) Change(kv.Key, kv.Value);
+        if (q.TryGetValue("set", out object set) && set is Map values) foreach (var kv in values) Change(kv.Key, kv.Value is string s && s.StartsWith("=") ? Find(s.Substring(1)) : kv.Value);
         if (q.TryGetValue("call", out object call) && call is Row calls) foreach (string c in calls) Find(c);
     }
 

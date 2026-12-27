@@ -54,9 +54,23 @@ export function brief(levels, defaults = {}) {
   const letters = new Map(), pool = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'];
   for (const key of kinds.keys()) { const want = key[0].toUpperCase(); const i = pool.indexOf(want) >= 0 ? pool.indexOf(want) : pool.indexOf(key[0].toLowerCase()) >= 0 ? pool.indexOf(key[0].toLowerCase()) : 0; letters.set(key, pool.splice(i, 1)[0] ?? '?'); }
 
+  // The same script on things with other names: is one of them several times slower or bigger than all the others?
+  const byScript = new Map();
+  for (const level of levels) for (const o of level.objects) if (!o.player) for (const s of o.scripts ?? []) if (s.script) for (const [k, v] of Object.entries(s.values ?? {})) if (typeof v === 'number') { const key = `${s.script}.${k}`; (byScript.get(key) ?? byScript.set(key, []).get(key)).push({ o, level, v }); }
+  for (const [key, all] of byScript) {
+    if (all.length < 3 || /level|number|order|index|\bid$/i.test(key)) continue;
+    const sorted = all.map((q) => Math.abs(q.v)).sort((p, q) => p - q), [a, b] = sorted, [y, z] = sorted.slice(-2), none = all.filter((q) => q.v === 0);
+    const say = (q, what) => odd.push(`${key.split('.')[0]} "${q.o.path}" in level ${q.level.name}: ${key} is ${show(q.v)}, ${what}`);
+    if (none.length && none.length < all.length / 2) { for (const q of none) if (!odd.some((t) => t.includes(`"${q.o.path}" in level ${q.level.name}: ${key} is`) || t.includes(`"${q.o.path}" in level ${q.level.name}: ${key.split('.')[1]}`))) say(q, `the others have ${show(sorted.find((v) => v))} to ${show(z)}`); continue; }
+    if (a && b / a > 1.8) say(all.find((q) => Math.abs(q.v) === a), `the others have ${show(b)} to ${show(z)}`);
+    if (y && z / y > 1.8) say(all.find((q) => Math.abs(q.v) === z), `the others have ${show(a)} to ${show(y)}`);
+  }
+  const lost = new Map(); // paths in the code that lead nowhere
+  for (const level of levels) for (const o of level.objects) for (const p of o.lost ?? []) { const key = `${o.scripts?.[0]?.script}: the code uses the path "${p}"`; (lost.get(key) ?? lost.set(key, new Set()).get(key)).add(level.name); }
+  for (const [key, where] of lost) odd.unshift(`${key}, but there is no such thing when the level begins (level ${[...where].join(', ')})`);
   for (const level of levels) if (!level.flat) for (const w of wholes(level.objects)) {
     const m = !w.root.player && w.parts.some((p) => (p.shapes ?? []).some((s) => !s.trigger)) && /not the same size|cannot see it/.exec(gapOf(w, 0.4));
-    if (m) odd.push(`"${w.root.path}" in level ${level.name} looks different from what is solid: ${m[0] === 'cannot see it' ? 'it has no picture' : 'compare it in the list of solid things'}`);
+    if (m) odd.unshift(`"${w.root.path}" in level ${level.name} ${m[0] === 'cannot see it' ? 'is solid but has no picture' : `looks different from what is solid: ${gapText(w)}`}`);
   }
   // Plain floors and walls that look like what they are only have to be in the list of solid things.
   const dull = (a) => { const { root, parts } = a.w; return !a.level.flat && !root.tag && parts.every((p) => !p.scripts && !p.signals && !p.text && !p.camera && !p.light && !p.animator && !p.more) && (parts.some((p) => p.shapes?.length) ? !gapOf(a.w) : true); };
@@ -71,17 +85,20 @@ export function brief(levels, defaults = {}) {
       if (times > all.length / 2 || all.length === 1) common[n] = v;
       // One that is several times slower, bigger or stronger than the others.
       const values = all.map((a) => a.facts[n]);
-      if (loud && all.length >= 3 && values.every((q) => typeof q === 'number' && q)) for (const a of all) { const rest = all.filter((q) => q !== a).map((q) => Math.abs(q.facts[n])).sort((p, q) => p - q), mine = Math.abs(a.facts[n]), mid = rest[rest.length >> 1]; if ((mine < mid / 2.5 && mine < rest[0] / 1.8) || (mine > mid * 2.5 && mine > rest.at(-1) * 1.8)) odd.push(`${key} "${a.w.root.path}" in level ${a.level.name}: ${n} is ${show(a.facts[n])}, the others are ${show(rest[0])} to ${show(rest.at(-1))}`); }
-      if (loud && all.length >= 4 && times >= all.length * 0.75 && times < all.length && !/ size$|^offset|text$|level_name|title/i.test(n)) for (const a of all) { if (/turn$|offset$|sticks out/.test(n) && JSON.stringify(a.w.root.turn) !== JSON.stringify(all.find((q) => (JSON.stringify(q.facts[n]) ?? 'nothing') === v).w.root.turn)) continue; const mine = JSON.stringify(a.facts[n]) ?? 'nothing'; if (mine !== v) odd.push(`${key} "${a.w.root.path}" in level ${a.level.name}: ${n} is ${show(a.facts[n])}, but ${times} of ${all.length} have ${show(v === 'nothing' ? null : JSON.parse(v))}`); }
+      if (loud && all.length >= 3 && !/order$|number$|index$/i.test(n) && values.every((q) => typeof q === 'number' && q)) for (const a of all) { const rest = all.filter((q) => q !== a).map((q) => Math.abs(q.facts[n])).sort((p, q) => p - q), mine = Math.abs(a.facts[n]), mid = rest[rest.length >> 1]; if ((mine < mid / 2.5 && mine < rest[0] / 1.8) || (mine > mid * 2.5 && mine > rest.at(-1) * 1.8)) odd.push(`${key} "${a.w.root.path}" in level ${a.level.name}: ${n} is ${show(a.facts[n])}, the others are ${show(rest[0])} to ${show(rest.at(-1))}`); }
+      // Settings of a script say more than places and sizes, so there it is enough if most agree.
+      if (loud && all.length >= 4 && times >= all.length * (/\w\.\w+$/.test(n) ? 0.6 : 0.75) && times < all.length && !/ size$|^offset|text$|level_name|title|order$|number$|index$|: turn$|sticks out/i.test(n)) for (const a of all) { if (/turn$|offset$|sticks out/.test(n) && JSON.stringify(a.w.root.turn) !== JSON.stringify(all.find((q) => (JSON.stringify(q.facts[n]) ?? 'nothing') === v).w.root.turn)) continue; const mine = JSON.stringify(a.facts[n]) ?? 'nothing'; if (mine !== v) odd.push(`${key} "${a.w.root.path}" in level ${a.level.name}: ${n} is ${show(a.facts[n])}, but ${times} of ${all.length} have ${show(v === 'nothing' ? null : JSON.parse(v))}`); }
     }
     for (const [n, v] of Object.entries(common)) {
       if (loud && scripted && /^("none"|null|"MISSING")$/.test(v) || /: ?"?none"?|MISSING/.test(v) && !/text$/.test(n)) odd.push(`${key}: ${n} is empty or missing (${show(v === 'nothing' ? null : JSON.parse(v))})`);
       const m = /(\w+)\.(\w+)$/.exec(n), own = m && defaults[m[1]]?.[m[2]];
-      if (own != null && v !== 'nothing' && typeof JSON.parse(v) === 'number' && Math.abs(JSON.parse(v) - own) > 1e-6) odd.push(`${key}: ${n} is ${show(JSON.parse(v))} in ${all.length === 1 ? 'the only one' : 'most of them'}, but the script itself says ${own}`);
+      if (own != null && v !== 'nothing' && typeof JSON.parse(v) === 'number' && (JSON.parse(v) === 0 || Math.max(Math.abs(JSON.parse(v) / own), Math.abs(own / JSON.parse(v))) > 1.35)) odd.push(`${key}: ${n} is ${show(JSON.parse(v))} in ${all.length === 1 ? 'the only one' : 'most of them'}, but the script itself says ${own}`);
     }
+    // Parts that bob or spin are somewhere else in each of them, which says nothing.
+    const restless = new Set(all.length < 6 ? [] : names.filter((n) => /: (offset|turn)$|sticks out|size$/.test(n) && new Set(all.map((a) => JSON.stringify(a.facts[n]))).size > all.length * 0.6));
     out.push(`## ${letters.get(key)} = ${key}, ${all.length}x`, '', Object.entries(common).filter(([, v]) => v !== 'nothing').map(([n, v]) => `${n}: ${show(JSON.parse(v))}`).join('; ') || '(nothing in common)', '');
     if (all.length > 1 || all[0].w.root.at) for (const a of all) {
-      const own = names.filter((n) => (JSON.stringify(a.facts[n]) ?? 'nothing') !== common[n] && !(common[n] === undefined && a.facts[n] === undefined)).map((n) => `${n}: ${show(a.facts[n])}`);
+      const own = names.filter((n) => !restless.has(n) && (JSON.stringify(a.facts[n]) ?? 'nothing') !== common[n] && !(common[n] === undefined && a.facts[n] === undefined)).map((n) => `${n}: ${show(a.facts[n])}`);
       out.push(`- level ${a.level.name} "${a.w.root.path}" at ${show(a.level.flat ? a.w.root.at.slice(0, 2) : a.w.root.at)}${a.w.root.off ? ' (switched off)' : ''}${own.length ? `; ${own.join('; ')}` : ''}`);
     }
     out.push('');
@@ -129,10 +146,17 @@ function map2d(level, kinds, letters) {
   return [`One character is ${num(step)} wide.${far.length ? ` Too big to draw: ${far.join('; ')}.` : ''} ${tiles.length ? `Tiles: ${kindsOf.join('; ')}. # solid, ~ not solid, % solid but invisible.` : ''} Letters: ${objects.some((o) => /^tile/.test(o.more ?? '')) ? 'What is solid is drawn with the letter it has in the game\'s own map. ' : ''}${used.filter((c) => [...letters.values()].includes(c)).map((c) => `${c} ${[...letters].find(([, l]) => l === c)[0].replace(/ \(.*/, '')}`).join(', ')}.`, '', '```', `        ${nums}`, `        ${rule}`, ...grid.map((r, j) => `${String(num(top - up * j * step)).padStart(7)} ${r.join('')}`), '```'];
 }
 
+// In words: where does the picture go on although nothing is solid there, or the other way round?
+function gapText({ parts }) {
+  const ends = (l) => [0, 1, 2].map((i) => [Math.min(...l.map((s) => s.min[i])), Math.max(...l.map((s) => s.max[i]))]), on = parts.flatMap((p) => (p.shapes ?? []).filter((s) => !s.off)), solid = ends(on.some((s) => !s.trigger) ? on.filter((s) => !s.trigger) : on), look = ends(parts.flatMap((p) => (p.looks ?? []).filter((l) => !l.off))), out = [];
+  ['x', 'y', 'z'].forEach((axis, i) => { for (const [e, s] of [[0, -1], [1, 1]]) { const more = (look[i][e] - solid[i][e]) * s; if (Math.abs(more) > 0.4) out.push(more > 0 ? `at ${axis} ${show(Math.min(look[i][e], solid[i][e]))} to ${show(Math.max(look[i][e], solid[i][e]))} the player sees something that is not solid` : `at ${axis} ${show(Math.min(look[i][e], solid[i][e]))} to ${show(Math.max(look[i][e], solid[i][e]))} it is solid where nothing is to be seen`); } });
+  return out.join('; ') || 'compare it in the list of solid things';
+}
+
 // How much the picture of something is bigger or smaller than what is solid about it, if it is.
 function gapOf({ parts }, limit = 0.12) {
   const box = (l) => (l.length ? [l.reduce((m, s) => m.map((v, i) => Math.min(v, s.min[i])), [1e9, 1e9, 1e9]), l.reduce((m, s) => m.map((v, i) => Math.max(v, s.max[i])), [-1e9, -1e9, -1e9])] : null);
-  const solid = box(parts.flatMap((p) => (p.shapes ?? []).filter((s) => !s.off))), look = box(parts.flatMap((p) => (p.looks ?? []).filter((l) => !l.off)));
+  const on = parts.flatMap((p) => (p.shapes ?? []).filter((s) => !s.off)), solid = box(on.some((s) => !s.trigger) ? on.filter((s) => !s.trigger) : on), look = box(parts.flatMap((p) => (p.looks ?? []).filter((l) => !l.off)));
   if (!solid || !look) return solid ? 'the player cannot see it (no picture)' : look ? 'only a picture, nothing solid' : 'nothing solid, no picture';
   const gap = [minus(solid[0], look[0]), minus(look[1], solid[1])];
   return gap.flat().some((v) => Math.abs(v) > limit) ? `the picture is not the same size: x ${show(look[0][0])} to ${show(look[1][0])}, y ${show(look[0][1])} to ${show(look[1][1])}, z ${show(look[0][2])} to ${show(look[1][2])}` : '';

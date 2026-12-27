@@ -1,6 +1,6 @@
 {
   "name": "gremlin-playtester",
-  "version": "0.1.0",
+  "version": "0.2.0-dev",
   "description": "Finds what is broken or unfair in a game by playing it: Godot, Unity and web platformers, grid games and roguelikes. Made for AI coding agents.",
   "type": "module",
   "bin": {

@@ -30,6 +30,7 @@ func see(e: String):
 		return show(p.global_position + low()) if p != null else null
 	if e == "@scene": return b.current_scene.scene_file_path.get_file().get_basename() if is_instance_valid(b.current_scene) else ""
 	if e == "@numbers": return numbers()
+	if e == "@hidden": return hidden()
 	if e == "@timeScale": return 0.0 if b.paused else Engine.time_scale
 	var r = find(e)
 	return "?? " + r[1] if r[1] != "" else show(r[0])
@@ -64,6 +65,23 @@ func numbers() -> Dictionary:
 			if v is int or v is bool: out["%s.%s" % [from, q.name]] = v
 			elif v is float: out["%s.%s" % [from, q.name]] = num(v)
 	return out
+
+# What is between the camera and the player? Only in 3D.
+func hidden():
+	var p = hero()
+	var eye = b.root.get_camera_3d()
+	if b.is2d or p == null or eye == null: return null
+	var from: Vector3 = eye.global_position
+	var to: Vector3 = p.global_position + low() + Vector3(0, b.size.y * b.unit * 0.6, 0)
+	var ask := PhysicsRayQueryParameters3D.create(from, to)
+	if p is CollisionObject3D: ask.exclude = [p.get_rid()]
+	var hit: Dictionary = p.get_world_3d().direct_space_state.intersect_ray(ask)
+	if not hit.is_empty() and hit.collider is Node and not p.is_ancestor_of(hit.collider) and b.opaque(hit.collider): return str(b.current_scene.get_path_to(hit.collider))
+	for n in b.current_scene.find_children("*", "MeshInstance3D", true, false): # pictures without anything solid hide things too
+		if n.mesh is BoxMesh and n.is_visible_in_tree() and not p.is_ancestor_of(n) and b.opaque(n):
+			var back: Transform3D = n.global_transform.affine_inverse()
+			if n.get_aabb().intersects_segment(back * from, back * to) != null and not n.get_aabb().has_point(back * from): return str(b.current_scene.get_path_to(n))
+	return null
 
 func low(): # from the player's origin to the feet
 	return Vector2(b.foot.x, -b.foot.y) * b.unit if b.is2d else b.foot * b.unit
@@ -122,6 +140,11 @@ func change(q: Dictionary) -> void:
 		if not name in r[0]: trouble = "%s has no \"%s\"" % [k.substr(0, cut), name]; continue
 		var was = r[0].get(name)
 		var v = q.set[k]
+		if v is String and v.begins_with("="):
+			var got := find(v.substr(1))
+			if got[1] != "": trouble = "%s: %s" % [v, got[1]]; continue
+			v = got[0]
+		elif v is String and was != null and not (was is String or was is StringName or was is NodePath): trouble = "%s is not a text. To use the value of something else, write \"=%s\"" % [k, v]; continue
 		if v is Array and was is Vector2: v = Vector2(v[0], v[1])
 		elif v is Array and was is Vector3: v = Vector3(v[0], v[1], v[2])
 		elif was is int and v is float: v = int(v)
@@ -229,6 +252,7 @@ func picture(n: Node): # what is drawn here
 	if n is CanvasItem and n.z_index != 0: look.order = n.z_index
 	return look
 
+var paths := RegEx.create_from_string("\\$([A-Za-z_][\\w/]*|%[A-Za-z_]\\w*)|\\$\"([^\"]+)\"|\\bget_node\\(\"([^\"]+)\"\\)")
 func describe() -> Array:
 	var out := []
 	var all: Array = b.walk(b.current_scene, [])
@@ -286,13 +310,21 @@ func describe() -> Array:
 		var wires := []
 		for s in n.get_signal_list(): for c in n.get_signal_connection_list(s.name):
 			var to = c.callable.get_object()
-			if to == null or to == b or "::" in str(c.callable.get_method()) or not to is Node or (to.get_script() == null and not c.callable.is_custom()): continue
+			if to == null or to == b or not to is Node or to.get_script() == null or "::" in str(c.callable.get_method()): continue # (the engine's own)
 			wires.append("%s -> %s.%s" % [s.name, "itself" if to == n else str(b.current_scene.get_path_to(to)) if b.current_scene.is_ancestor_of(to) else str(to.name), c.callable.get_method()])
 		if wires.size(): o.signals = wires
 		var s = n.get_script()
 		if s != null and not s.resource_path.contains("gremlin_"):
 			var values := {}
 			for p in n.get_property_list(): if p.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and p.usage & PROPERTY_USAGE_EDITOR: values[p.name] = show(n.get(p.name))
+			# Paths in the code, such as $Box/Title, that lead nowhere.
+			var lost := []
+			for m in paths.search_all(s.source_code):
+				var to_node: String = m.get_string(1) + m.get_string(2) + m.get_string(3)
+				var before: String = s.source_code.substr(0, m.get_start()).get_slice("\n", s.source_code.substr(0, m.get_start()).count("\n"))
+				if before.strip_edges().begins_with("#") or before.count("\"") % 2 == 1 or "%" in m.get_string(0).substr(1) or n.has_node(NodePath(to_node)): continue
+				if not to_node in lost: lost.append(to_node)
+			if lost.size(): o.lost = lost
 			o.scripts = [{ "script": s.resource_path.get_file().get_basename(), "values": values }]
 		if o.size() > plain or (n.get_child_count() == 0 and (n is Node2D or n is Node3D)): out.append(o)
 	return out

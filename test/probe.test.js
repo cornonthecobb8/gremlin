@@ -23,10 +23,13 @@ test('buttons are written as names and seconds', () => {
 test('the summary says what is odd about a thing', () => {
   const vent = (n, wait, extra = {}) => ({ path: `Vents/Vent${n}`, name: `Vent${n}`, at: [n * 5, 0, 0], scripts: [{ script: 'Vent', values: { wait, power: 2 } }], shapes: [{ type: 'Box', trigger: true, min: [n * 5, 0, 0], max: [n * 5 + 1, 1, 1] }], ...extra });
   const floor = { path: 'Ledge', name: 'Ledge', at: [0, 0, 0], shapes: [{ type: 'Box', min: [0, 0, 0], max: [4, 1, 4] }], looks: [{ type: 'Mesh', min: [0, 0, 0], max: [6, 1, 4] }] };
-  const { text, odd } = brief([{ name: '1', flat: false, unit: 1, objects: [vent(1, 1), vent(2, 1), vent(3, 0), vent(4, 1), vent(5, 1), floor] }], { Vent: { wait: 1, power: 3 } });
+  const raft = (n, time) => ({ path: `Raft${n}`, name: ['Boat', 'Log', 'Tub'][n], at: [0, 0, n], scripts: [{ script: 'Mover', values: { time } }], lost: n ? [] : ['Box/Title'] });
+  const { text, odd } = brief([{ name: '1', flat: false, unit: 1, objects: [vent(1, 1), vent(2, 1), vent(3, 0), vent(4, 1), vent(5, 1), floor, raft(0, 2), raft(1, 2.5), raft(2, 9)] }], { Vent: { wait: 1, power: 3 } });
   assert.ok(odd.some((o) => /Vent3.*wait is 0, but 4 of 5 have 1/.test(o)), odd.join('\n'));
   assert.ok(odd.some((o) => /power is 2.*the script itself says 3/.test(o)), odd.join('\n'));
-  assert.ok(odd.some((o) => /Ledge.*looks different/.test(o)), odd.join('\n'));
+  assert.ok(odd.some((o) => /Ledge.*at x 4 to 6 the player sees something that is not solid/.test(o)), odd.join('\n'));
+  assert.ok(odd.some((o) => /Raft2.*Mover\.time is 9, the others have 2 to 2\.5/.test(o)), odd.join('\n'));
+  assert.ok(odd.some((o) => /Mover: the code uses the path "Box\/Title"/.test(o)), odd.join('\n'));
   assert.match(text, /Ledge: x 0 to 4.*the picture is not the same size: x 0 to 6/);
 });
 
