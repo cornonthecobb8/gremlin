@@ -38,13 +38,13 @@ function facts({ root, parts }, flat) {
       put(`${n} size`, cut(minus(s.max, s.min)));
       if (look) put(`${n} sticks out of the picture (at its lowest and highest coordinates)`, [cut(minus(look.min, s.min)), cut(minus(s.max, look.max))]); else put(`${n} from`, cut(minus(s.min, root.at)));
     });
-    (o.looks ?? []).forEach((l, i) => { const n = o.looks.length > 1 ? `picture ${i + 1}` : 'picture'; put(n, [l.picture ?? l.material ?? l.type, l.off && 'OFF', l.color, l.order !== undefined && `order ${l.order}`, l.sorting, l.mask].filter(Boolean).join(', ')); put(`${n} size`, cut(minus(l.max, l.min))); });
+    (o.looks ?? []).forEach((l, i) => { const n = o.looks.length > 1 ? `picture ${i + 1}` : 'picture'; put(n, [l.picture ?? l.material ?? l.type, l.off && 'OFF', l.color, l.order !== undefined && `order ${l.order}`, l.sorting, l.mask, l.also].filter(Boolean).join(', ')); put(`${n} size`, cut(minus(l.max, l.min))); });
     for (const s of o.scripts ?? []) { if (s.script === 'MISSING SCRIPT') put('script', 'MISSING'); if (s.off) put(s.script, 'OFF'); for (const [k, v] of Object.entries(s.values ?? {})) put(`${s.script}.${k}`, Array.isArray(v) || (v && typeof v === 'object') ? JSON.parse(JSON.stringify(v).replaceAll(own, './')) : v); }
   }
   return out;
 }
 
-export function brief(levels, defaults = {}) {
+export function brief(levels, defaults = {}, sights = () => []) {
   const scripted = Object.keys(defaults).length > 0; // in web games, empty values are normal // levels: [{ name, title, flat, objects, unit }]
   const kinds = new Map(), out = [], odd = [];
   for (const level of levels) for (const w of wholes(level.objects)) {
@@ -53,6 +53,7 @@ export function brief(levels, defaults = {}) {
     const scripts = [...new Set(w.parts.flatMap((p) => (p.scripts ?? []).map((s) => s.script)))], key = `${stem(w.root.name)}${scripts.length ? ` (${scripts.join(', ')})` : ''}`;
     (kinds.get(key) ?? kinds.set(key, []).get(key)).push({ level, w, facts: facts(w, level.flat) });
   }
+  for (const level of levels) odd.push(...sights(level));
   const letters = new Map(), pool = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'];
   for (const key of kinds.keys()) { const want = key[0].toUpperCase(); const i = pool.indexOf(want) >= 0 ? pool.indexOf(want) : pool.indexOf(key[0].toLowerCase()) >= 0 ? pool.indexOf(key[0].toLowerCase()) : 0; letters.set(key, pool.splice(i, 1)[0] ?? '?'); }
 
@@ -94,7 +95,7 @@ export function brief(levels, defaults = {}) {
     for (const [n, v] of Object.entries(common)) {
       if (loud && scripted && /^("none"|null|"MISSING")$/.test(v) || /: ?"?none"?|MISSING/.test(v) && !/text$/.test(n)) odd.push(`${key}: ${n} is empty or missing (${show(v === 'nothing' ? null : JSON.parse(v))})`);
       const m = /(\w+)\.(\w+)$/.exec(n), own = m && defaults[m[1]]?.[m[2]];
-      if (own != null && v !== 'nothing' && typeof JSON.parse(v) === 'number' && (JSON.parse(v) === 0 || Math.max(Math.abs(JSON.parse(v) / own), Math.abs(own / JSON.parse(v))) > 1.35)) odd.push(`${key}: ${n} is ${show(JSON.parse(v))} in ${all.length === 1 ? 'the only one' : 'most of them'}, but the script itself says ${own}`);
+      if (own != null && v !== 'nothing' && typeof JSON.parse(v) === 'number' && (JSON.parse(v) === 0 ? own !== 0 : Math.max(Math.abs(JSON.parse(v) / own), Math.abs(own / JSON.parse(v))) > 1.35)) odd.push(`${key}: ${n} is ${show(JSON.parse(v))} in ${all.length === 1 ? 'the only one' : 'most of them'}, but the script itself says ${own}`);
     }
     // Parts that bob or spin are somewhere else in each of them, which says nothing.
     const restless = new Set(all.length < 6 ? [] : names.filter((n) => /: (offset|turn)$|sticks out|size$/.test(n) && new Set(all.map((a) => JSON.stringify(a.facts[n]))).size > all.length * 0.6));

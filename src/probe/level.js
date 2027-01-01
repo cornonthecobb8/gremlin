@@ -6,6 +6,7 @@ import { explore, fullPath } from '../space/explore.js';
 import { film, shoot, spread } from './film.js';
 
 const list = (v) => (Array.isArray(v) ? v : [v]);
+const OWN = new Set(['t', 's', 'at', 'scene', 'loads', 'health', 'lives', 'score', 'timeScale']);
 const round = (n) => Math.round(n * 1000) / 1000;
 
 // "right 0.5, right+jump 0.3, wait 1, p 0.05" -> [[["right"], 25], ...]. "jump!" lets go first, so it counts as a new press. "3t" is three ticks.
@@ -23,7 +24,7 @@ export function readButtons(text, tps) {
 export async function openLevel(game, name, { fps, out = 'review', onPicture } = {}) {
   const d = await game.open(name, { fps }), { info } = d, tps = info.tps, keys = game.keys;
   const down = game.engine === 'web' || (game.engine === 'godot' && info.flat); // does y grow downwards in this game?
-  let seen = null, map = null, unit = 1, eye = null;
+  let seen = null, plain = [], map = null, unit = 1, eye = null;
   const real = (button) => (button[0] === '=' ? [button.slice(1)] : keys[button] ? list(keys[button]) : [button]);
 
   // Play a whole path from the start of the level. `path`: [[buttons, ticks, fresh], ...], `pokes`: [[tick, change], ...].
@@ -67,10 +68,12 @@ export async function openLevel(game, name, { fps, out = 'review', onPicture } =
         onPicture?.(made.file);
         return made;
       },
+      // One large picture of the moment after these buttons.
+      picture(buttons = 'wait 1t', options = {}) { return this.film(buttons, { ...options, last: true }); },
       // The same as separate pictures: { picture, s, feet, head }, spread evenly over the time.
-      async shots(buttons, n = 8) {
+      async shots(buttons, n = 8, { view } = {}) {
         const more = readButtons(buttons, tps), full = [...path, ...more], long = more.reduce((k, p) => k + p[1], 0);
-        const r = await shoot({ play: async (extra) => play(full, pokes, {}, extra, await (eye ??= game.open(name, { fps, draw: true }))), from: length, ticks: spread(length, long, n) });
+        const r = await shoot({ play: async (extra) => play(full, pokes, {}, extra, await (eye ??= game.open(name, { fps, draw: true }))), from: length, ticks: spread(length, long, n), view });
         return r.shots.map((q) => ({ ...q, s: (q.tick - length) / tps }));
       },
       // The moment after these buttons, without looking at what happens in between.
@@ -84,7 +87,7 @@ export async function openLevel(game, name, { fps, out = 'review', onPicture } =
         return change({ place: s ? [(s.min[0] + s.max[0]) / 2 + dx, (down ? s.min[1] : s.max[1]) + (down ? -0.03 : 0.03) * unit + dy, (s.min[2] + s.max[2]) / 2 + dz] : [o.at[0] + dx, o.at[1] + dy, (o.at[2] ?? 0) + dz] });
       },
       call(...what) { return change({ call: what }); },
-      async describe() { return (await play([...path, [[], 1, false]], pokes, {}, { describe: true })).described; },
+      async describe() { return (await play([...path, [[], 1, false]], pokes, {}, { describe: true })).described.filter((o) => !o.plain); },
     };
   };
   const result = (r, end) => ({
@@ -92,14 +95,15 @@ export async function openLevel(game, name, { fps, out = 'review', onPicture } =
     // When did this value change? [[seconds since the start of the level, new value], ...]
     changes(name) { const out = []; let old; for (const t of r.ticks) { const v = JSON.stringify(t[name]); if (v !== old) out.push([t.s, t[name]]); old = v; } return out; },
     // Some rows to look at.
-    table(every = 0.25, ...columns) { const n = Math.max(1, Math.round(every * tps)); return r.ticks.filter((_, i) => i % n === 0 || i === r.ticks.length - 1).map((t) => `${t.s.toFixed(2)}s at ${t.at?.map((v) => v.toFixed(2)).join(', ') ?? 'nowhere'}${['health', 'lives', 'score'].map((k) => (t[k] === null || t[k] === undefined ? '' : `  ${k} ${t[k]}`)).join('')}${t.loads ? ` ${t.scene} (load ${t.loads})` : ''}${t.timeScale !== 1 && t.timeScale !== undefined ? ` timeScale ${t.timeScale}` : ''}${columns.map((c) => `  ${c} ${JSON.stringify(t[c])}`).join('')}`).join('\n'); },
+    table(every = 0.25, ...some) { const columns = some.length ? some : Object.keys(r.ticks[0] ?? {}).filter((k) => !OWN.has(k)), n = Math.max(1, Math.round(every * tps)); return r.ticks.filter((_, i) => i % n === 0 || i === r.ticks.length - 1).map((t) => `${t.s.toFixed(2)}s at ${t.at?.map((v) => v.toFixed(2)).join(', ') ?? 'nowhere'}${['health', 'lives', 'score'].map((k) => (t[k] === null || t[k] === undefined ? '' : `  ${k} ${t[k]}`)).join('')}${t.loads ? ` ${t.scene} (load ${t.loads})` : ''}${t.timeScale !== 1 && t.timeScale !== undefined ? ` timeScale ${t.timeScale}` : ''}${columns.map((c) => `  ${c} ${JSON.stringify(t[c])}`).join('')}`).join('\n'); },
   });
   const named = (n, seen) => {
     const hits = seen.filter((o) => o.path === n), all = hits.length ? hits : seen.filter((o) => o.name === n), some = all.length ? all : seen.filter((o) => o.path.toLowerCase().includes(n.toLowerCase()));
     if (!some.length) throw new Error(`There is no object called "${n}" in level ${name}. Some that are there: ${seen.slice(0, 400).map((o) => o.path).filter((p) => !p.startsWith('solid ')).sort(() => 0).slice(0, 25).join(', ')}`);
     return some[0];
   };
-  const spot = (n) => named(n, seen).at;
+  // Something without a picture or script of its own can still have the name that was meant.
+  const spot = (n) => (plain.find((o) => o.path === n) ?? (seen.some((o) => o.path === n) ? null : plain.find((o) => o.name === n)) ?? named(n, seen)).at;
 
   // Where can a player get to? Gremlin explores the level by itself, and remembers how it got to every spot.
   async function wander(ticks) {
@@ -114,9 +118,22 @@ export async function openLevel(game, name, { fps, out = 'review', onPicture } =
 
   const start = moment([], []);
   const first = await play([[[], 1, false]], [], {}, { describe: true });
-  seen = first.described ?? [];
+  seen = (first.described ?? []).filter((o) => !o.plain);
+  plain = (first.described ?? []).filter((o) => o.plain);
   unit = first.unit ?? 1;
+  // Buttons that move the camera but not the player: [name, ...]. Tried out, so names do not matter.
+  async function cameraButtons() {
+    const used = new Set(Object.values(keys).flat()), turn = async (buttons) => { const { last } = await start.play(buttons, { watch: { eye: '@eye' } }); return last?.eye && last.at && last; }, calm = info.flat ? null : await turn('wait 1');
+    const out = [];
+    if (calm) for (const k of game.candidates().filter((n) => !used.has(n)).slice(0, 40)) {
+      const r = await turn(`=${k} 1`).catch(() => null);
+      if (r && r.scene === calm.scene && !r.loads && Math.hypot(...r.at.map((v, i) => v - calm.at[i])) < 0.1 * unit && Math.hypot(...r.eye.map((v, i) => v - calm.eye[i])) > 0.3 * unit) out.push(k);
+    }
+    return out;
+  }
+  const inGame = (t) => [t.x * unit, (down ? -1 : 1) * t.y * unit, (t.z ?? 0) * unit].map(round);
   return {
+    cameraButtons, items: info.things.filter((t) => t.use === 'score').map((t) => ({ kind: t.kind, at: inGame(t) })), score: info.sees?.find((s) => s.startsWith('score: '))?.slice(7) ?? null,
     closest: null, name, info, tps, unit, down, flat: !!info.flat, objects: seen, start, close() { d.close(); eye?.then((e) => e.close(), () => {}); },
     find: (text) => seen.filter((o) => o.path.toLowerCase().includes(String(text).toLowerCase())),
     place: (...a) => start.place(...a),

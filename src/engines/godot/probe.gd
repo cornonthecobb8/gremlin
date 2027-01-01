@@ -11,6 +11,8 @@ var shots := {}      # after which ticks to take a picture
 var pictures := []   # [[tick, file, feet on the picture, head on the picture], ...]
 var due := 0
 var album := ""
+var view = null      # for pictures from somewhere else: { turn, tilt (degrees), zoom (times as far away) }
+var turned = null    # where the camera is for this one picture
 
 func _init(bridge) -> void: b = bridge
 
@@ -24,6 +26,7 @@ func begin(job: Dictionary) -> void:
 	due = 0
 	for t in job.get("shots", []) if job.get("shots") != null else []: shots[int(t)] = true
 	album = str(job.get("album", ""))
+	view = job.get("view")
 	if b.setup.has("draw"): RenderingServer.render_loop_enabled = false
 
 # ---------------------------------------------------------------- pictures
@@ -42,6 +45,19 @@ func stay_away() -> void:
 	if DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_WINDOWED: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	if DisplayServer.window_get_position().x > -5000: DisplayServer.window_set_position(Vector2i(-12000, -12000))
 
+# Just before a picture is drawn, the camera is moved for that one picture only. The game does not notice.
+func before() -> void:
+	turned = null
+	var p = hero()
+	var camera = b.root.get_camera_3d() if not b.is2d else null
+	if due == 0 or view == null or p == null or camera == null: return
+	var middle: Vector3 = p.global_position + low() + Vector3(0, b.size.y * b.unit / 2, 0)
+	var was: Transform3D = camera.get_camera_transform()
+	var side := Basis(Vector3.UP, deg_to_rad(float(view.get("turn", 0))))
+	var tip := Basis(was.basis.x.normalized(), deg_to_rad(-float(view.get("tilt", 0))))
+	turned = Transform3D(side * tip * was.basis, middle + side * tip * (was.origin - middle) * float(view.get("zoom", 1)))
+	RenderingServer.camera_set_transform(camera.get_camera_rid(), turned)
+
 func drawn() -> void: # a frame is ready
 	if due == 0: return
 	var image: Image = b.root.get_texture().get_image()
@@ -51,6 +67,10 @@ func drawn() -> void: # a frame is ready
 	image.save_png(file)
 	pictures.append([due, file, on_screen(low()), on_screen(low() + (Vector2(0, -b.size.y * b.unit) if b.is2d else Vector3(0, b.size.y * b.unit, 0)))])
 	due = 0
+	if turned != null:
+		var camera = b.root.get_camera_3d()
+		if camera != null: RenderingServer.camera_set_transform(camera.get_camera_rid(), camera.get_camera_transform())
+		turned = null
 
 # Where in the picture is this part of the player? Null if it is behind the camera.
 func on_screen(part):
@@ -61,8 +81,14 @@ func on_screen(part):
 	if b.is2d: at = p.get_global_transform_with_canvas().origin + p.get_canvas_transform().basis_xform(part)
 	else:
 		var camera := v.get_camera_3d()
-		if camera == null or camera.is_position_behind(p.global_position + part): return null
-		at = camera.unproject_position(p.global_position + part)
+		if camera == null: return null
+		if turned != null:
+			var q: Vector3 = turned.affine_inverse() * (p.global_position + part)
+			var flat: Vector4 = camera.get_camera_projection() * Vector4(q.x, q.y, q.z, 1)
+			if flat.w <= 0: return null
+			at = Vector2(flat.x / flat.w + 1, 1 - flat.y / flat.w) / 2 * v.get_visible_rect().size
+		elif camera.is_position_behind(p.global_position + part): return null
+		else: at = camera.unproject_position(p.global_position + part)
 	at = v.get_screen_transform() * at
 	return [snappedf(at.x, 0.1), snappedf(at.y, 0.1)]
 
@@ -359,6 +385,16 @@ func picture(n: Node): # what is drawn here
 		if skin is BaseMaterial3D:
 			look.color = show(skin.albedo_color)
 			if skin.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED: look.mask = "see-through"
+		var also := [] # what only shows from some distance, or when something is in front of it
+		for m in ([skin] if n.material_override or not (n is MeshInstance3D and n.mesh) else range(n.mesh.get_surface_count()).map(func(i): return n.get_active_material(i))): if m is BaseMaterial3D:
+			if m.no_depth_test: look.through = true
+			if m.distance_fade_mode != BaseMaterial3D.DISTANCE_FADE_DISABLED: look.fade = [num(m.distance_fade_min_distance), num(m.distance_fade_max_distance)]
+		if look.has("through"): also.append("drawn in front of everything")
+		if look.has("fade"): also.append("fades with the distance to the camera: invisible at %s, solid at %s" % look.fade)
+		if n.visibility_range_end > 0: also.append("only visible up to %s from the camera" % num(n.visibility_range_end))
+		if n.visibility_range_begin > 0: also.append("only visible from %s from the camera" % num(n.visibility_range_begin))
+		if n.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF: also.append("no shadow")
+		if also.size(): look.also = ", ".join(also)
 		if n.transparency > 0: look.mask = "%d%% transparent" % int(n.transparency * 100)
 	if not n.is_visible_in_tree(): look.off = true
 	if n is CanvasItem and n.z_index != 0: look.order = n.z_index
@@ -411,13 +447,16 @@ func describe() -> Array:
 			var look = picture(n)
 			if look != null: o.looks = [look]
 		if n is Camera2D: o.camera = "2D, zoom %s, offset %s, limits left %d top %d right %d bottom %d%s" % [show(n.zoom), show(n.offset), n.limit_left, n.limit_top, n.limit_right, n.limit_bottom, "" if n.enabled else ", OFF"]
-		if n is Camera3D: o.camera = "%s, %s, far %s%s" % ["perspective" if n.projection == 0 else "orthogonal", "%s degrees" % num(n.fov) if n.projection == 0 else "size %s" % num(n.size), num(n.far), ", current" if n.current else ""]
-		if n is Light3D: o.light = "%s energy %s" % [n.get_class(), num(n.light_energy)]
+		if n is Camera3D: o.camera = "%s, %s, far %s%s" % ["perspective" if n.projection == 0 else "orthogonal", "%s degrees" % num(n.fov) if n.projection == 0 else "size %s" % num(n.size), "%s, near %s" % [num(n.far), num(n.near)], ", current" if n.current else ""]; o.eye = [num(n.near), num(n.far)]; if n.current: o.current = true
+		if n is Light3D: o.light = "%s energy %s%s" % [n.get_class(), num(n.light_energy), ", shadows" if n.shadow_enabled else ", no shadows"]
+		if n is DirectionalLight3D and n.shadow_enabled: o.shadow = num(n.directional_shadow_max_distance); o.light += " up to %s from the camera" % o.shadow
+		if n is OmniLight3D: o.light += ", range %s" % num(n.omni_range)
+		if n is SpotLight3D: o.light += ", range %s" % num(n.spot_range)
 		if n is Label or n is Label3D or n is RichTextLabel or n is Button: o.text = n.text
 		if n is Timer: o.more = "Timer %s s%s%s" % [num(n.wait_time), ", once" if n.one_shot else ", again and again", ", starts by itself" if n.autostart else ""]
 		if n is AnimationPlayer: o.animator = ", ".join(Array(n.get_animation_list()).map(func(a): return "%s %s s%s" % [a, num(n.get_animation(a).length), " loops" if n.get_animation(a).loop_mode else ""])) + (" (autoplay %s)" % n.autoplay if n.autoplay != "" else "")
 		if (n is AudioStreamPlayer or n is AudioStreamPlayer2D or n is AudioStreamPlayer3D): o.more = "sound %s" % (n.stream.resource_path.get_file() if n.stream else "none")
-		if n is GPUParticles2D or n is GPUParticles3D or n is CPUParticles2D or n is CPUParticles3D: o.more = "particles %s" % ("on" if n.emitting else "off")
+		if n is GPUParticles2D or n is GPUParticles3D or n is CPUParticles2D or n is CPUParticles3D: o.more = "particles %s, %s" % ["on" if n.emitting else "off", "moving along with it" if n.local_coords else "staying behind"]; o.sticky = n.local_coords
 		if n is RayCast2D or n is RayCast3D: o.more = "ray to %s, %s%s" % [show(n.target_position), layers(n.collision_mask, "sees"), "" if n.enabled else ", OFF"]
 		var wires := []
 		for s in n.get_signal_list(): for c in n.get_signal_connection_list(s.name):
@@ -439,6 +478,7 @@ func describe() -> Array:
 			if lost.size(): o.lost = lost
 			o.scripts = [{ "script": s.resource_path.get_file().get_basename(), "values": values }]
 		if o.size() > plain or (n.get_child_count() == 0 and (n is Node2D or n is Node3D)): out.append(o)
+		elif n is Node2D or n is Node3D: o.plain = true; out.append(o) # says nothing, but it has a name and a place
 	return out
 
 func tiles(layer: TileMapLayer) -> Dictionary:

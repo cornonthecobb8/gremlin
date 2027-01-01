@@ -65,7 +65,7 @@ Give your AI coding agent this:
 
 Works for Godot, Unity and web games. Two commands make it possible:
 
-- `look` turns every level into something an AI can read: maps, a list of all things and their settings, and what is odd about them ("this platform is solid from x -35 to -31, but its picture goes to -29").
+- `look` turns every level into something an AI can read: maps, a list of all things and their settings, and what is odd about them ("this platform is solid from x -35 to -31, but its picture goes to -29"). In 3D it also names settings that only show from some distance: things that are see-through where the player is, shadows that end too early, a camera that cuts things open, and scenery that hangs above the ground.
 - `try` runs small experiments in the real game: press these buttons, put the player there, watch that value. Each takes about a second.
 
 ```js
@@ -119,7 +119,7 @@ Every finding is played again from the very start of the level. If it does not h
 node src/cli.js film path/to/gremlin.json
 ```
 
-An AI agent cannot sit in front of the screen, so this makes sheets of pictures that it can read: how each level begins, the character in every movement, every kind of thing up close, things right in front of the camera, and the way through the level. It works for Godot, Unity and web games, takes about a minute per level, and opens no window that gets in your way. To see one moment only, name the buttons: `film <game> "right 1, right+jump 0.3" --every 0.1 --close`.
+An AI agent cannot sit in front of the screen, so this makes sheets of pictures that it can read: how each level begins, the character in every movement, every kind of thing up close and when the player touches it, the score with one more digit, everything the player can do with the camera, and the way through the level. It works for Godot, Unity and web games, takes one or two minutes per level, and opens no window that gets in your way. To see one moment only, name the buttons: `film <game> "right 1, right+jump 0.3" --every 0.1 --close`.
 
 Godot needs a computer with a screen. Web games are drawn by Edge, Chrome or a similar browser that is already installed, hidden and with a profile of its own. In Unity, text that a script draws with `OnGUI` is not in the pictures.
 
@@ -155,7 +155,7 @@ Two cautions: the automatic test had been improved on the first two games before
 
 The automatic test found neither of the two bugs at first. It has checks for both now, so that game is no longer a fair test for it.
 
-**Only what can be seen.** After Gremlin had learned to take pictures, one AI hid 10 purely visual bugs in the newest version of the same kit, without knowing Gremlin. Another fresh AI, which was asked to review how the game looks but not told that anything was hidden, found **9 of 10 in 12 minutes, with no false alarms**: among them a flag that floats above the ground, shadows that end too close to the camera, and an idle animation that freezes after the first walk. It missed clouds that were far too transparent, and even called them fine. This is one game and one review, and both AIs were of the same kind, so take it as a good sign and not as a promise.
+**Only what can be seen.** After Gremlin had learned to take pictures, one AI hid 10 purely visual bugs in the newest version of the same kit, without knowing Gremlin. Another fresh AI, which was asked to review how the game looks but not told that anything was hidden, found **9 of 10 in 12 minutes, with no false alarms**: among them a flag that floats above the ground, shadows that end too close to the camera, and an idle animation that freezes after the first walk. It missed clouds that were far too transparent, and even called them fine. This is one game and one review, and both AIs were of the same kind, so take it as a good sign and not as a promise. Since then, `look` has learned to name settings like that of the clouds, so this game is no longer a fair test either.
 
 **Automatic test only.** These are the scores of the first test of each game, before anything was fixed because of it:
 

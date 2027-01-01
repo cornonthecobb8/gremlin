@@ -7,7 +7,7 @@ This works for Godot, Unity and web games. In all commands, `<game>` is a `greml
 ## The steps
 
 1. **Look:** `node src/cli.js look <game> --out review` writes `review/look.md`: the code files, a map or a list of solid things for every level, differences that may be mistakes, and every kind of thing with its settings. Read all of it, also the long lists. Many problems are one wrong number.
-2. **Take pictures:** `node src/cli.js film <game> --out review` plays the real game and makes sheets of pictures in `review/pictures`: how each level begins, the character in every movement, every kind of thing, things right in front of the camera, and the way through the level. Open every one of them with your tool for reading images, and go through the questions about pictures below. It takes about a minute per level. No window gets in anybody's way.
+2. **Take pictures:** `node src/cli.js film <game> --out review` plays the real game and makes sheets of pictures in `review/pictures`: how each level begins, the character in every movement, every kind of thing and what happens when the player touches it, a score with one more digit, what the camera can do, things right in front of the camera, and the way through the level. Open every one of them with your tool for reading images, and go through the questions about pictures below. It takes one or two minutes per level. No window gets in anybody's way.
 3. **Check the names** (Godot and Unity): `node src/cli.js names <game> --out review` shows which buttons, values and objects Gremlin recognized by trying things. When you have read the code, put what is wrong or missing in `gremlin.json` under `things`, `health` and so on (see `ENGINES.md`). The developer may want to keep that file.
 4. **Test:** start `node src/cli.js test <game> --out review/auto` in the background. It finds what you cannot see by reading, such as jumps that are too tight. A level of a web game takes a minute or two. In Godot and Unity it can be 5 to 25 minutes, so test one level at a time (`--level 2`, each with its own `--out`), two or three side by side, and go on reading meanwhile.
 5. **Read all the code**, every file. Do not skim. Go through the questions below for each script, and write down everything that could be wrong, also when you are not sure.
@@ -60,13 +60,15 @@ Say what you see before you say what is wrong: which pose, where the shadow is, 
 
 - **The character:** does every movement have its own animation, and does it go on for as long as the movement does? Look at the last pictures of each row: is a pose frozen while the player still moves or falls? Does it return to normal after a jump, a hit, a death? Does the character face the way it runs? Do the feet touch the ground, or float above it or sink in? Does the speed of the legs fit the speed of the run, also when it is slow (a stick pushed only halfway, a slope, ice)?
 - **Everything else that moves:** do coins, enemies and flags animate, and do they go on? Does something jump back at the end of its animation?
+- **Near and far:** compare things of the same kind that are near and far away. Is one more see-through than the other, without a shadow, or missing? If a setting could be the reason, change only that one with `m.set(...)`, film the same moment again, and compare.
+- **Other views:** look at every picture of the camera being turned, tilted and zoomed. Is something cut open, in the way, or only right from one side? If Gremlin moved the camera itself (the title says so), a problem only counts if a player can look like that.
 - **Can it be seen?** Do dangers, items and the goal stand out from the ground and from each other? Is something too dark, too bright, invisible, or the wrong size?
 - **In front of the camera:** what happens when something gets between the camera and the player, or very close to the camera? Can the player still be seen? Does it fade, vanish at once, or fill the whole screen? Can you see into the inside of things?
 - **Behind and below:** does the background end somewhere? Is there a gap between tiles, or a flickering edge where two things are in the same place?
 - **Texts and numbers:** are they inside the screen, readable on this background, not on top of each other, and right for this moment? Is a hint hidden behind something?
 - **What the code promises:** go through every line that changes how something looks (animation, color, fading, particles, a shake of the camera, a flash after a hit), and film the moment when it should happen.
 
-The album does not show everything. Film what it leaves out: being hurt, dying, opening a door, collecting the last item, the pause menu, the end of the game. An animation that looks right at 0.2 seconds can be wrong at 2 seconds, so also film long ones.
+The album does not show everything. Film what it leaves out: dying in every way, opening a door, breaking something, collecting the last item, the pause menu, the end of the game. An animation that looks right at 0.2 seconds can be wrong at 2 seconds, so also film long ones.
 
 ## Experiments
 
@@ -110,11 +112,13 @@ An experiment always plays from the start of the level, and takes about a second
 | `m.place(...)`, `m.set({ 'GameManager.Instance.Lives': 1 })`, `m.call('PlayerHealth.Kill()')` | the same moment with something changed on purpose. A text that begins with `=` is worked out first: `m.set({ 'scene.found': '=scene.total' })`. |
 | `await m.on('Platforms/Lift')` | the player put on top of something, where it is at that moment |
 | `await m.describe()` | all objects at that moment |
-| `await m.film('right 2', { every: 0.1, close: true })` | a sheet of pictures of what happens with these buttons. `every`: seconds between two pictures (0.25). `close`: follow the player; a number such as `5` shows more around them. `title`: what to write above it. Gives `{ file, shots }`, and the file is named in the output. Open it to look at it. |
+| `await m.film('right 2', { every: 0.1, close: true })` | a sheet of pictures of what happens with these buttons. `every`: seconds between two pictures (0.25). `close`: follow the player; a number such as `5` shows more around them. `title`: what to write above it. `view`: look from somewhere else in 3D, such as `{ turn: 90, tilt: 30, zoom: 0.5 }` (degrees, and how many times as far away). The game does not notice. Gives `{ file, shots }`, and the file is named in the output. Open it to look at it. |
+| `await m.picture('right 0.5')` | one large picture of the moment after these buttons, for small things. Also takes `view` and `close`. |
+| `await L.cameraButtons()` | the buttons that move the camera but not the player, found by trying them. Press one as `=name`: `L.start.film('=zoom_in 2')`. |
 
 Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the game: `p`, `r`, `e`, `return`, `escape` in Unity; input actions such as `pause`, or `key:P`, a gamepad button `joy:0` or a stick `axis:0:-0.5`, in Godot; `p`, `Enter`, `Escape` in web games. A button that is named in two parts in a row stays down. Put `wait 0.1` in between, or write `jump!`, to press it again.
 
-**What you get back:** `r.ticks` (every physics step: `s` seconds, `at` the feet, `health`, `lives`, `score`, `scene`, `loads`, `timeScale` and what you watch), `r.last`, `r.errors` (`message`, `where`), in Godot also `r.complaints` (what the engine itself complains about, such as a missing file), `r.end` (the moment to go on from), `r.changes('health')` (when a value changed), `r.table(0.25, 'name')` (rows to look at). It goes on when another level is loaded, so you can finish a level and see what happens in the next one: `loads` counts how often a level was loaded. If a screen in between waits for a button, Gremlin presses it in web games. In Godot and Unity you press it yourself.
+**What you get back:** `r.ticks` (every physics step: `s` seconds, `at` the feet, `health`, `lives`, `score`, `scene`, `loads`, `timeScale` and what you watch), `r.last`, `r.errors` (`message`, `where`), in Godot also `r.complaints` (what the engine itself complains about, such as a missing file), `r.end` (the moment to go on from), `r.changes('health')` (when a value changed), `r.table(0.25)` (rows to look at, with everything that you watch). It goes on when another level is loaded, so you can finish a level and see what happens in the next one: `loads` counts how often a level was loaded. If a screen in between waits for a button, Gremlin presses it in web games. In Godot and Unity you press it yourself.
 
 **What you can watch, set and call:**
 
@@ -126,7 +130,7 @@ Buttons are `left`, `right`, `up`, `down`, `jump`, or any key or action of the g
 
 Coordinates are always the game's own, as in `look.md` and the test report. In Godot 2D and web games, y goes down. Distances in the test report are in meters: `L.unit` says how many of the game's units that is.
 
-To take pictures without writing a file: `node src/cli.js film <game> "right 1, right+jump 0.3, wait 1" --level 2 --every 0.1 --close`.
+To take pictures without writing a file: `node src/cli.js film <game> "right 1, right+jump 0.3, wait 1" --level 2 --every 0.1 --close`. With `--last` you get one large picture of the last moment, and `--turn 90`, `--tilt 30` and `--zoom 0.5` look from somewhere else.
 
 **Good experiments**
 

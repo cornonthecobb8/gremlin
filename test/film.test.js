@@ -6,6 +6,7 @@ import { gremlin, tempDir } from './helpers.js';
 import { legs } from './fixtures/legs.js';
 import { blank, cut, decode, encode, resize, sheet, write } from '../src/probe/picture.js';
 import { apart } from '../src/space/looks.js';
+import { below, sights } from '../src/probe/sights.js';
 import { openLevel } from '../src/probe/level.js';
 import { loadSetup } from '../src/engines/index.js';
 import { findGodot } from '../src/engines/godot/launch.js';
@@ -36,6 +37,38 @@ test('looks: which way a character faces does not matter, another pose or pictur
   assert.ok(apart(a, { numbers: [1, 0.5], words: '- idle' }) > 1);
 });
 
+test('sights: settings that only show from some distance, particles that stick, and scenery in the air', () => {
+  const box = (min, max, more) => ({ type: 'Mesh', min, max, ...more }), thing = (path, more) => ({ path, name: path.split('/').pop(), at: [0, 0, 0], ...more });
+  const floor = thing('Floor', { shapes: [box([-5, -1, -5], [5, 0, 5])] }), me = thing('Player', { player: true, body: 'CharacterBody3D' }), say = (...objects) => sights({ name: '1', unit: 1, far: 10, objects: [floor, me, ...objects] });
+  assert.deepEqual(say(thing('Eye', { current: true, eye: [0.05, 4000] }), thing('Sun', { shadow: 100 }), thing('Cloud', { looks: [box([0, 5, 0], [1, 6, 1], { fade: [2, 3] })] }), thing('Tree', { looks: [box([2, 0, 2], [3, 2, 3])] }), thing('Smoke', { sticky: true })), []);
+  const bad = say(thing('Eye', { current: true, eye: [4, 15] }), thing('Sun', { shadow: 12 }), thing('Cloud', { looks: [box([0, 5, 0], [1, 6, 1], { fade: [2, 30] })] }), thing('Cloud2', { looks: [box([0, 5, 0], [1, 6, 1], { fade: [2, 30] })] }), thing('Coin', { scripts: [{}], looks: [box([0, 1, 0], [1, 2, 1], { through: true })] }), thing('Tree', { looks: [box([2, 0.3, 2], [3, 2, 3])] }), thing('Player/Dust', { sticky: true }));
+  assert.deepEqual(bad.map((t) => /^"(.*?)"/.exec(t)[1]), ['Eye', 'Eye', 'Sun', 'Cloud', 'Coin', 'Player/Dust', 'Tree']);
+  assert.equal(below([floor, me], [0, 3, 0]).top, 0);
+  assert.equal(below([floor, me], [9, 3, 0]), null);
+});
+
+test('godot: looks from somewhere else without the game noticing, finds the buttons of the camera, and names of empty things', { skip: missing(findGodot) }, async () => {
+  const dir = path.join(tmp, 'eye');
+  fs.cpSync('games/godot-hop', dir, { recursive: true });
+  const script = path.join(dir, 'scripts', 'player.gd'), code = fs.readFileSync(script, 'utf8').replaceAll('\r\n', '\n');
+  fs.writeFileSync(script, `${code.trimEnd()}\n\nfunc _process(delta: float) -> void:\n\tvar eye := get_viewport().get_camera_3d()\n\tif eye and Input.is_key_pressed(KEY_Q): eye.position.y += delta * 3.0\n\tif Input.is_key_pressed(KEY_K): pass\n`);
+  const scene = path.join(dir, 'scenes', 'level1.tscn');
+  fs.writeFileSync(scene, `${fs.readFileSync(scene, 'utf8').trimEnd()}\n\n[node name="Camp" type="Node3D" parent="."]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 7, 2)\n\n[node name="CampFire" type="Node3D" parent="Camp"]\ntransform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 0, 0)\n`);
+  const L = await openLevel(loadSetup(dir), '1', { out: path.join(tmp, 'eye-out') });
+  try {
+    const [a] = await L.start.shots('wait 0.5', 1), [b] = await L.start.shots('wait 0.5', 1, { view: { turn: 180, zoom: 0.5 } }), [c] = await L.start.shots('wait 0.5', 1);
+    assert.equal(Buffer.compare(a.picture.px, c.picture.px), 0); // (the camera is back)
+    assert.notEqual(Buffer.compare(a.picture.px, b.picture.px), 0);
+    assert.ok(Math.abs(b.feet[1] - b.head[1]) > 1.5 * Math.abs(a.feet[1] - a.head[1]));
+    const p = at(b.picture, (b.feet[0] + b.head[0]) / 2, (b.feet[1] + b.head[1]) / 2);
+    assert.ok(p[0] > p[1] * 1.15 && p[0] > p[2] * 1.3, `the middle of the player is ${p}`);
+    assert.deepEqual(await L.cameraButtons(), ['key:Q']);
+    const r = await L.place('Camp').play('wait 1t', { watch: { speed: 'player.velocity.y' } });
+    assert.ok(Math.abs(r.last.at[0] - 3) < 0.1, `${r.last.at}`);
+    assert.match(r.table(), /speed -?\d/);
+  } finally { L.close(); }
+});
+
 // The player has one color in each example. It has to be where the bridge says the player is, and nothing else about the game may change.
 for (const [engine, dir, skip, [r, g, b]] of [['web', 'games/web-hop', missing(findBrowser), [232, 93, 42]], ['godot', 'games/godot-hop', missing(findGodot), [242, 115, 77]], ['unity', 'games/unity-hop', missing(() => findUnity('games/unity-hop')), [242, 115, 77]]]) {
   test(`${engine}: pictures show the player where the player is, and taking them changes nothing`, { skip }, async () => {
@@ -58,7 +91,7 @@ for (const [engine, dir, skip, [r, g, b]] of [['web', 'games/web-hop', missing(f
 test('web: an album shows the start, the character, all things and the way', { skip: missing(findBrowser) }, async () => {
   const r = await gremlin('film', 'games/web-hop', '--level', '1', '--out', path.join(tmp, 'album'));
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(fs.readdirSync(path.join(tmp, 'album', 'pictures')).sort(), ['character-1', 'character-2', 'start', 'things', 'way-1', 'way-2'].map((n) => `level-1-${n}.png`));
+  assert.deepEqual(fs.readdirSync(path.join(tmp, 'album', 'pictures')).sort(), ['character-1', 'character-2', 'numbers', 'start', 'things', 'touch-1', 'way-1', 'way-2'].map((n) => `level-1-${n}.png`));
 });
 
 test('godot: notices a running animation that stops, and a character that does not look normal again', { skip: missing(findGodot) }, async () => {

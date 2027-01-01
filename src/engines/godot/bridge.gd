@@ -90,7 +90,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	setup = JSON.parse_string(FileAccess.get_file_as_string(args[1]))
 	if setup.get("ticks"): Engine.physics_ticks_per_second = int(setup.ticks)
-	if setup.has("draw"): RenderingServer.frame_post_draw.connect(probe.drawn)
+	if setup.has("draw"): RenderingServer.frame_pre_draw.connect(probe.before); RenderingServer.frame_post_draw.connect(probe.drawn)
 	tcp.connect_to_host("127.0.0.1", int(args[0]))
 	while tcp.get_status() == StreamPeerTCP.STATUS_CONNECTING:
 		tcp.poll()

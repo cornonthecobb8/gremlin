@@ -13,6 +13,9 @@
 - `names` shows what it recognized, and `things` in `gremlin.json` corrects it.
 
 **Pictures.** `film` plays the real game and makes sheets of pictures for an AI to look at: an album of every level, or any moment. Experiments can do the same with `film(...)`. Works for Godot, Unity and web games, without a window that gets in the way.
+- The album also shows stopping and turning around, what happens when the player touches things or jumps against them, the score with one more digit, and everything the player can do with the camera. Gremlin finds the buttons of the camera by trying them.
+- `--last` makes one large picture. `--turn`, `--tilt` and `--zoom` look from somewhere else in 3D, without the game noticing.
+- In 3D, `look` lists settings that only show from some distance: things that are see-through where the player is, shadows that end early, a camera that cuts things open, things drawn through walls, dust that sticks to the player, and scenery that hangs above the ground.
 
 **Comparing two versions.** `compare <game> --since HEAD`, or `compare <old game> <new game>`, plays two versions of a platformer with the same buttons and says what worked before and does not now, and the other way around. For Godot, Unity and web games, and for 3D games in JavaScript.
 

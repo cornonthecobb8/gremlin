@@ -2,7 +2,7 @@
 
 **Asked to review a game or find its bugs?** Read `docs/REVIEW.md`. Reading the code and proving what you suspect finds far more than the automatic test alone.
 
-**Changed how something looks?** Do not guess. `node src/cli.js film <game> "right 1, wait 0.5" --every 0.1 --close` makes one picture with all moments on it. Open it with your tool for reading images. Without buttons, it makes an album of the whole level.
+**Changed how something looks?** Do not guess. `node src/cli.js film <game> "right 1, wait 0.5" --every 0.1 --close` makes one picture with all moments on it. Open it with your tool for reading images. `--last` makes one large picture, and in 3D `--turn 90`, `--tilt 30` and `--zoom 0.5` look from somewhere else. Without buttons, it makes an album of the whole level.
 
 While you are building or fixing a game:
 

@@ -14,11 +14,13 @@ public static partial class GremlinBridge
     static string album;
     static Row pictures;
     static RenderTexture paper;
+    static Map view; // for pictures from somewhere else: turn, tilt (degrees), zoom (times as far away)
 
     static void SetupFilm(Map q)
     {
         shots = q.TryGetValue("shots", out object s) && s is Row list ? new HashSet<int>(list.Select(I)) : null;
         album = q.TryGetValue("album", out object a) ? a as string : null;
+        view = q.TryGetValue("view", out object v) ? v as Map : null;
         pictures = new Row();
     }
 
@@ -30,6 +32,15 @@ public static partial class GremlinBridge
         var cameras = Camera.allCameras.Where(c => c.targetTexture == null).OrderBy(c => c.depth).ToList();
         Camera top = cameras.LastOrDefault(), eye = Camera.main != null ? Camera.main : top;
         var back = new List<Action>();
+        if (view != null && !is2d && eye != null && player != null && body != null)
+        {
+            float Get(string k, float other) => view.TryGetValue(k, out object n) && n != null ? Convert.ToSingle(n) : other;
+            Transform t = eye.transform;
+            Vector3 place = t.position, middle = (Feet() + Vector3.up * size.y / 2) * unit;
+            Quaternion facing = t.rotation, by = Quaternion.AngleAxis(-Get("turn", 0), Vector3.up) * Quaternion.AngleAxis(Get("tilt", 0), t.right);
+            t.SetPositionAndRotation(middle + by * (place - middle) * Get("zoom", 1), by * facing);
+            back.Add(() => t.SetPositionAndRotation(place, facing));
+        }
         foreach (Camera c in cameras) { Camera mine = c; mine.targetTexture = paper; back.Add(() => mine.targetTexture = null); }
         if (top != null) foreach (Canvas c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None))
         {

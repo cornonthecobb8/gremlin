@@ -232,6 +232,14 @@ public static partial class GremlinBridge
 
     static bool Serialized(FieldInfo f) => !f.IsStatic && !f.IsInitOnly && !f.Name.Contains("<") && !f.IsNotSerialized && (f.IsPublic || f.GetCustomAttributes().Any(a => a.GetType().Name == "SerializeField")) && (!typeof(Delegate).IsAssignableFrom(f.FieldType));
 
+    // From how far away shadows can be seen. Newer render pipelines have their own setting.
+    static float ShadowsEnd()
+    {
+        object pipe = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline;
+        try { object own = pipe?.GetType().GetProperty("shadowDistance")?.GetValue(pipe); if (own != null) return Convert.ToSingle(own); } catch { }
+        return QualitySettings.shadowDistance;
+    }
+
     static Row Describe()
     {
         var list = new Row();
@@ -267,13 +275,17 @@ public static partial class GremlinBridge
                     var m = new Map { ["type"] = k.Name, ["min"] = V(r.bounds.min), ["max"] = V(r.bounds.max) };
                     if (!r.enabled) m["off"] = true;
                     if (c is SpriteRenderer s) { m["picture"] = s.sprite == null ? "none" : s.sprite.name; if (s.color != Color.white) m["color"] = Show(s.color); if (s.sortingOrder != 0) m["order"] = s.sortingOrder; if (s.sortingLayerName != "Default") m["sorting"] = s.sortingLayerName; if (s.maskInteraction != SpriteMaskInteraction.None) m["mask"] = s.maskInteraction.ToString(); }
-                    else if (r.sharedMaterial != null) { m["material"] = r.sharedMaterial.name; try { if (r.sharedMaterial.HasProperty("_Color") || r.sharedMaterial.HasProperty("_BaseColor")) m["color"] = Show(r.sharedMaterial.color); } catch { } }
+                    else if (r.sharedMaterial != null) { m["material"] = r.sharedMaterial.name; try { if (r.sharedMaterial.HasProperty("_Color") || r.sharedMaterial.HasProperty("_BaseColor")) m["color"] = Show(r.sharedMaterial.color); } catch { }
+                        if (r.sharedMaterial.renderQueue >= 3000) m["mask"] = "see-through";
+                        if (r.sharedMaterial.HasProperty("_ZTest") && r.sharedMaterial.GetFloat("_ZTest") == 8) { m["through"] = true; m["also"] = "drawn in front of everything"; } }
+                    if (!(c is SpriteRenderer) && r.shadowCastingMode == UnityEngine.Rendering.ShadowCastingMode.Off) m["also"] = m.TryGetValue("also", out object so) ? so + ", no shadow" : "no shadow";
                     looks.Add(m);
                 }
                 else if (c is Rigidbody2D rb) o["body"] = $"{rb.bodyType}{(rb.simulated ? "" : " NOT SIMULATED")} gravity {rb.gravityScale:0.##} sleep {rb.sleepMode} {rb.collisionDetectionMode} {rb.interpolation}{(rb.constraints != 0 ? " " + rb.constraints : "")}";
                 else if (c is Rigidbody rb3) o["body"] = $"{(rb3.isKinematic ? "Kinematic" : "Dynamic")}{(rb3.useGravity ? "" : " no gravity")} {rb3.collisionDetectionMode}{(rb3.constraints != 0 ? " " + rb3.constraints : "")}";
-                else if (c is Camera cam) o["camera"] = cam.orthographic ? $"orthographic size {cam.orthographicSize:0.##} aspect {cam.aspect:0.##}" : $"perspective {cam.fieldOfView:0.#} degrees";
-                else if (c is Light li) o["light"] = $"{li.type} intensity {li.intensity:0.##} range {li.range:0.##}";
+                else if (c is Camera cam) { o["camera"] = (cam.orthographic ? $"orthographic size {cam.orthographicSize:0.##} aspect {cam.aspect:0.##}" : $"perspective {cam.fieldOfView:0.#} degrees") + $", near {cam.nearClipPlane:0.##}, far {cam.farClipPlane:0.##}"; o["eye"] = new Row { cam.nearClipPlane, cam.farClipPlane }; if (cam == Camera.main) o["current"] = true; }
+                else if (c is Light li) { o["light"] = $"{li.type} intensity {li.intensity:0.##} range {li.range:0.##}, {(li.shadows == LightShadows.None ? "no shadows" : "shadows")}"; if (li.type == LightType.Directional && li.shadows != LightShadows.None) o["shadow"] = ShadowsEnd(); }
+                else if (k.Name == "ParticleSystem") { try { object main = k.GetProperty("main").GetValue(c); bool along = main.GetType().GetProperty("simulationSpace").GetValue(main).ToString() == "Local"; o["more"] = "particles " + (along ? "moving along with it" : "staying behind"); o["sticky"] = along; } catch { } }
                 else if (c is Effector2D ef) o["effector"] = ef is PlatformEffector2D pe ? $"platform one way {pe.useOneWay} arc {pe.surfaceArc}" : ef.GetType().Name;
                 else if (c is Animator an) o["animator"] = an.runtimeAnimatorController == null ? "none" : an.runtimeAnimatorController.name;
                 else if (c is Tilemap map) o["tiles"] = Tiles(map);
@@ -296,7 +308,8 @@ public static partial class GremlinBridge
             if (solids.Count > 0) o["shapes"] = solids;
             if (looks.Count > 0) o["looks"] = looks;
             if (scripts.Count > 0) o["scripts"] = scripts;
-            if (o.Count > 5 || t.childCount == 0) list.Add(o); // (empty ones mark places, such as where the player wakes up)
+            if (o.Count <= 5 && t.childCount > 0) o["plain"] = true; // says nothing, but it has a name and a place
+            list.Add(o); // (empty ones mark places, such as where the player wakes up)
         }
         return list;
     }

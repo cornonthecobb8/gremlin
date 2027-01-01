@@ -90,6 +90,8 @@ export function loadSetup(file, instead) {
   }
   return {
     engine: setup.engine, project, name: setup.name ?? path.basename(project), space: '3d', levels: Object.keys(scenes), scenes, keys, fast: engine.fast,
+    // Every button that the project mentions.
+    candidates: () => engine.candidates?.(project) ?? [],
     // What trying things out showed in this level, for `gremlin names`.
     learned: (level) => known.get(level), setup,
     // fps: draw this many frames per second instead of one per tick, as a faster screen would.
